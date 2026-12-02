@@ -6,21 +6,50 @@
     { store_id: 'demo-rongjing', display_name: '榕景店' },
     { store_id: 'demo-tongwan', display_name: '桐灣店' },
   ];
+  const baseSections = ['home', 'roster', 'settings-center', 'privacy-display'];
+  const personnelSections = ['onboarding', 'personnel', 'renewals', 'blacklist', 'mpf-followups'];
+  const reportingSections = ['costs', 'cost-closing'];
+  const progressSections = ['onboarding', 'personnel'];
   const profiles = {
-    super_admin: { label: '管理員', capabilities: ['organization.manage'], shortcuts: ['settings', 'organization', 'roster'] },
-    hr: { label: 'HR', capabilities: ['payroll.calculate', 'cost.summary'], shortcuts: ['roster', 'attendance', 'payroll', 'costs', 'onboarding'] },
-    store_manager: { label: '店長', capabilities: ['attendance.confirm', 'cost.summary'],
-      shortcuts: ['onboarding', 'offboarding', 'monthly-attendance', 'costs', 'roster', 'settings', 'privacy'], storeCount: 1 },
-    regional_manager: { label: '區域經理', capabilities: ['cost.summary', 'progress.read'], shortcuts: ['costs', 'onboarding'], storeCount: 2 },
-    finance: { label: '財務', capabilities: ['cost.summary'], shortcuts: ['costs'] },
-    cashier: { label: '出納', capabilities: ['payment.detail.read'], shortcuts: ['cashier'] },
-    executive: { label: '管理層', capabilities: ['cost.summary', 'business.read', 'progress.read'], shortcuts: ['costs', 'onboarding', 'roster'] },
+    super_admin: {
+      label: '管理員', capabilities: ['grant.write', 'business.read', 'cost.summary', 'progress.read'],
+      shortcuts: ['settings', 'organization', 'company', 'closing', 'roster'],
+      sections: ['organization-chart', 'signing-assets', 'access-reviews', 'access-settings', 'blacklist', ...progressSections, ...reportingSections],
+    },
+    hr: {
+      label: 'HR', capabilities: ['people.review', 'employment.publish', 'employment.change', 'employee.payroll.full',
+        'payroll.calculate', 'absence.review', 'cost.summary', 'progress.read'],
+      shortcuts: ['roster', 'attendance', 'payroll', 'costs', 'onboarding'],
+      sections: [...personnelSections, ...reportingSections, 'departure-tax', 'attendance-review', 'overtime',
+        'compensation', 'payslips', 'organization-chart', 'signing-assets', 'dingtalk-settings', 'cloud-archive', 'access-reviews', 'access-settings'],
+    },
+    store_manager: {
+      label: '店長', capabilities: ['people.initiate', 'attendance.confirm', 'attendance.submit', 'cost.summary', 'progress.read'],
+      shortcuts: ['onboarding', 'offboarding', 'monthly-attendance', 'costs'],
+      sections: [...personnelSections, 'monthly-attendance', 'cross-store-hours', 'overtime', 'costs'], storeCount: 1,
+    },
+    regional_manager: {
+      label: '區域經理', capabilities: ['cost.summary', 'progress.read'],
+      shortcuts: ['costs', 'closing', 'onboarding', 'offboarding'], sections: [...reportingSections, ...progressSections], storeCount: 2,
+    },
+    finance: { label: '財務', capabilities: ['cost.summary'], shortcuts: ['costs', 'closing'], sections: reportingSections },
+    cashier: {
+      label: '出納', capabilities: ['payment.detail.read', 'payment.result.record', 'payment.export', 'mpf.payment', 'progress.read'],
+      shortcuts: ['cashier', 'offboarding'], sections: ['cashier', 'cost-closing', ...progressSections],
+    },
+    executive: {
+      label: '管理層', capabilities: ['cost.summary', 'business.read', 'progress.read'],
+      shortcuts: ['costs', 'closing', 'onboarding', 'roster'], sections: [...reportingSections, ...progressSections, 'blacklist'],
+    },
   };
   const requested = new URLSearchParams(location.search).get('role');
   const role = Object.hasOwn(profiles, requested) ? requested : 'hr';
   const profile = profiles[role];
   const stores = allStores.slice(0, profile.storeCount);
   const storeIds = stores.map(store => store.store_id);
+  const sections = [...baseSections, ...profile.sections];
+  const canView = section => sections.includes(section);
+  const hr = role === 'hr', manager = role === 'store_manager', administrator = role === 'super_admin';
   document.documentElement.dataset.demoRole = role;
   document.addEventListener('DOMContentLoaded', () => {
     const nav = document.getElementById('demo-role-links');
@@ -69,6 +98,8 @@
   const shortcuts = {
     settings: { label: '設定中心', section: 'settings-center', icon: 'settings', description: '查看公司管理入口' },
     organization: { label: '組織架構', section: 'organization-chart', icon: 'store', description: '查看公司與門店組織' },
+    company: { label: '公司管理', section: 'signing-assets', icon: 'home', description: '查閱公司與適用門店' },
+    closing: { label: '成本月結', section: 'cost-closing', icon: 'chart', description: '查看核定版本與門店狀態' },
     privacy: { label: '隱私顯示', section: 'privacy-display', icon: 'lock', description: '調整顯示偏好' },
     roster: { label: '花名冊', section: 'roster', icon: 'users', description: '搜尋員工，查看任職資料' },
     attendance: { label: '考勤覆核', section: 'attendance-review', icon: 'calendar', description: '查看原打卡與店長核對值' },
@@ -76,26 +107,30 @@
     'monthly-attendance': { label: '每月考勤確認', section: 'monthly-attendance', icon: 'calendar', description: '查看本店考勤和打卡來源' },
     costs: { label: '門店人力成本', section: 'costs', icon: 'chart', description: '按門店比較日、週、月成本' },
     onboarding: { label: ['hr', 'store_manager'].includes(role) ? '入職跟進' : '人事進度總覽', section: 'onboarding', icon: 'users', description: '查看授權門店的入職案件進度' },
-    offboarding: { label: '辦理離職', section: 'personnel', icon: 'document', description: '查看本店離職案件進度' },
+    offboarding: { label: manager ? '辦理離職' : '離職進度', section: 'personnel', icon: 'document', description: '查看授權門店的離職案件' },
     cashier: { label: '出納付款', section: 'cashier', icon: 'wallet', description: '核對已批准金額與付款狀態' },
   };
   const actions = profile.shortcuts.map(id => ({ id, ...shortcuts[id] }));
-  const canView = section => actions.some(action => action.section === section);
   const context = {
     actor: { account_id: `demo-${role}`, label: '展示帳戶' },
     company_directory: true, company_workspace: true, people_data_mode: 'private',
-    demo_sections: ['home', ...actions.map(action => action.section)],
+    demo_sections: sections,
     grants: [{
       role, scope_kind: 'paired', capabilities: profile.capabilities,
       company_ids: [company.company_id], store_ids: storeIds,
     }],
     companies: [company], stores, scope_pairs: pairs, identity_candidates: [],
+    can_manage_roster_fields: hr,
     onboarding_flow_enabled: canView('onboarding'),
     onboarding_scope_pairs: canView('onboarding') ? pairs.map(pair => ({
       ...pair, can_initiate: role === 'store_manager', can_review: role === 'hr',
       can_read_detail: ['store_manager', 'hr'].includes(role), can_read_progress: true,
     })) : [],
-    settings_access: { signing_company_ids: [], dingtalk_manage: false, sensitive_access_manage: false, business_settings_manage: false },
+    settings_access: {
+      signing_company_ids: hr || administrator ? [company.company_id] : [],
+      dingtalk_manage: hr, sensitive_access_manage: hr || administrator, business_settings_manage: hr || administrator,
+      permissions_read: administrator, permissions_manage: administrator,
+    },
   };
 
   function storeTotals(rows) {
@@ -341,27 +376,53 @@
     return { start, end, rows };
   }
 
+  const storeConfirmations = new Map();
+  const storeDayEdits = new Map();
   function storeAttendance(scope) {
     const period = scope.period || month;
     const rows = people.filter(person => matchScope(person, scope)).map(person => {
       const storeId = person.store.store_id;
+      const crossStore = person.index === 0 ? allStores[1].store_id : null;
       const attendance = monthlyFacts(person, period).filter(fact => fact.day <= today).map(fact => {
         const hours = fact.start && fact.end ? fact.hours || '8' : null;
+        const edit = storeDayEdits.get(confirmationKey(person, fact.day));
         return {
           day: fact.day, source: '示範打卡紀錄', normal_hours: hours, reported_hours: hours,
-          work_store_ids: [storeId], punches: punches(fact)[0].attendance_result_list,
+          work_store_ids: crossStore && fact.day.endsWith('-01') ? [storeId, crossStore] : [storeId],
+          punches: punches(fact)[0].attendance_result_list, source_hash: attendanceSourceHash,
           auto_normal: !fact.issue && !fact.status, resolved: fact.status !== '待補來源',
           review_reason: fact.status === '待補來源' ? fact.label + '，待補來源' : fact.reason || fact.label,
+          ...edit,
         };
       });
       return {
         employee_ref: person.record, employee_no: person.id, name: person.name,
-        home_store_id: storeId, home_company_id: company.company_id,
-        can_confirm: false, can_correct: false, confirmation: null, pending_store_ids: [],
+        home_store_id: storeId, home_company_id: company.company_id, source_hash: attendanceSourceHash, source_read_at: at,
+        can_confirm: attendance.length > 0 && attendance.every(day => day.resolved), can_correct: true,
+        confirmation: storeConfirmations.get(person.record + '/' + period) || null,
+        observed_other_store_ids: crossStore ? [crossStore] : [], other_store_ids: [], pending_store_ids: crossStore ? [crossStore] : [],
         attendance, reason: '本店考勤來源',
       };
     });
-    return { rows, stores: stores.map(store => ({ ...store, name: store.display_name })) };
+    return { rows, stores: allStores.map(store => ({ ...store, name: store.display_name })) };
+  }
+  function storeAttendanceCommand(operation, scope, body) {
+    if (!manager || !body.idempotency_key || !scope.period) return null;
+    const person = people.find(row => row.record === scope.employee_ref && matchScope(row, scope));
+    if (!person) return null;
+    if (operation === 'store_confirm') {
+      if (scope.source_hash !== attendanceSourceHash || !storeAttendance(scope).rows.find(row => row.employee_ref === person.record)?.can_confirm) return null;
+      storeConfirmations.set(person.record + '/' + scope.period, { revision: 1, source_hash: scope.source_hash, confirmed_at: at });
+    } else {
+      const days = scope.days || [];
+      if (!days.length || days.some(row => !row.day.startsWith(scope.period + '-') || row.source_hash !== attendanceSourceHash || !row.reason)) return null;
+      for (const day of days) {
+        storeDayEdits.set(confirmationKey(person, day.day), {
+          resolved: true, review_reason: day.reason, ...(day.hours ? { normal_hours: day.hours, reported_hours: day.hours } : {}),
+        });
+      }
+    }
+    return { saved: true };
   }
 
   function costs(scope) {
@@ -555,10 +616,318 @@
     record.history.push({ action, actor_kind: audience === 'store_manager' ? 'manager' : audience, at, revision: record.record_revision });
     return { case: onboardingCase(record, audience) };
   }
-  const departureCase = {
-    case_id: 'DEMO-OFF-1', company_id: company.company_id, store_id: allStores[0].store_id,
-    name: '陳樂棠', employee_no: 'DEMO-104', state: 'submitted', termination_on: null, files_complete: false,
-  };
+  const lastMonthDay = new Date(Date.parse(month + '-01') - 86400000).toISOString().slice(0, 10);
+  const lastMonth = lastMonthDay.slice(0, 7);
+  const offsetDay = (day, offset) => new Date(Date.parse(day) + offset * 86400000).toISOString().slice(0, 10);
+  const scopedPeople = people.filter(person => matchScope(person, {}));
+  const employment = person => ({
+    entry_id: person.record, employee_ref: person.record, company_id: company.company_id, store_id: person.store.store_id,
+    employee_no: person.id, name: person.name, position: person.position, hire_on: offsetDay(today, -60),
+  });
+  function departure(id, identity, state, facts = {}) {
+    return {
+      ...identity, case_id: id, record_revision: 1, state, created_at: at, identity_snapshot: identity,
+      facts: {
+        departure_kind: 'resignation', application_on: today, notice_on: today, last_work_on: offsetDay(today, 7),
+        termination_on: offsetDay(today, 9), reason: '個人安排', notice_arrangement: '雙方確認最後工作日及交接安排',
+        no_personal_assets: true, company_address: '', restriction_requested: false, ...facts,
+      },
+      can_initiate: manager, can_review: hr, can_print: manager || hr, can_delete: false,
+      documents: [], payment_due_on: offsetDay(today, 16), settlement: { choice: null, label: '待核算' },
+      progress: {}, explanation: null, explanation_preview: null, dingtalk: null, history: [],
+    };
+  }
+  const departures = [
+    departure('DEMO-OFF-1', employment(people[3]), 'submitted'),
+    { ...departure('DEMO-OFF-2', employment(people[4]), 'approved'), workflow_page: 3 },
+    { ...departure('DEMO-OFF-3', employment(people[7]), 'approved'), workflow_page: 4, files_complete: true },
+  ];
+  function readDeparture() {
+    const cases = departures.filter(row => matchStore(row.store_id, {}));
+    return {
+      cases: manager || hr ? cases : [], employees: manager ? scopedPeople.map(employment) : [], scope_issue: null,
+      progress_only: !(manager || hr),
+      progress_cases: cases.map(row => ({
+        case_id: row.case_id, company_id: row.company_id, store_id: row.store_id,
+        name: row.identity_snapshot.name, employee_no: row.identity_snapshot.employee_no,
+        state: row.state, termination_on: row.facts.termination_on, files_complete: Boolean(row.files_complete),
+      })),
+    };
+  }
+  function departureCommand(operation, scope, body) {
+    if (!canView('personnel')) return null;
+    if (operation === 'read') return readDeparture();
+    if (!manager && !hr) return null;
+    let row = departures.find(item => item.case_id === scope.case_id && matchStore(item.store_id, {}));
+    if (operation === 'form' && row) return demoImageFile('示範離職交接表');
+    if (['download', 'document'].includes(operation) && row) return demoImageFile('示範離職說明', true);
+    if (!body.idempotency_key || body.expected_revision !== (row?.record_revision || 0)) return null;
+    if (operation === 'save' && manager) {
+      if (!row) {
+        const person = scopedPeople.find(person => person.record === scope.entry_id && matchScope(person, scope));
+        if (!person) return null;
+        row = departure(scope.case_id, employment(person), 'draft', scope.facts);
+        row.record_revision = 0;
+        departures.unshift(row);
+      } else row.facts = scope.facts;
+    } else if (!row) return null;
+    else if (operation === 'submit' && manager && ['draft', 'returned'].includes(row.state)
+      && row.facts.termination_on && row.facts.last_work_on) row.state = 'submitted';
+    else if (operation === 'review' && hr && row.state === 'submitted') {
+      if (scope.decision === 'approve') {
+        row.state = 'approved';
+        row.workflow_page = 3;
+        row.facts = scope.facts;
+      } else row.state = 'returned';
+    } else if (operation === 'return_documents' && manager && row.workflow_page === 3) row.workflow_page = 4;
+    else if (operation === 'complete' && hr && row.workflow_page === 4) row.files_complete = true;
+    else if (operation === 'upload' && scope.document) {
+      const { name, mime, data } = scope.document;
+      row.documents.push({ document_id: crypto.randomUUID(), kind: scope.kind, name, current: true,
+        preview: mime.startsWith('image/') ? { available: true, mime, data } : null });
+    } else return null;
+    row.record_revision++;
+    row.history.push({ revision: row.record_revision, operation, reason: body.reason, state: row.state });
+    return { case: row };
+  }
+
+  async function demoImageFile(title, withHash = false) {
+    const filename = title + '.png', mime = 'image/png';
+    const file_base64 = onboardingSampleImage(filename);
+    const bytes = Uint8Array.from(atob(file_base64), character => character.charCodeAt(0));
+    const sha256 = withHash ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+      value => value.toString(16).padStart(2, '0')).join('') : undefined;
+    return { filename, mime, file_base64, sha256 };
+  }
+  const renewalTasks = [people[0], people[1], people[4]].map((person, index) => ({
+    ...employment(person), company_name: company.legal_name_zh, store_name: person.store.display_name,
+    state: ['paper_sign', 'hr_review', 'completed'][index], previous_contract_end: lastMonthDay,
+    renewal_start: month + '-01', stale: false,
+    issued: { name: '示範續約合約.png', hash: 'b'.repeat(64) },
+    ...(index ? { paper: { name: '示範續約回件.png', hash: 'c'.repeat(64) } } : {}),
+  }));
+  function renewals(operation, scope, body) {
+    if (operation === 'read') return {
+      record_revision: 1, can_issue: false,
+      tasks: renewalTasks.filter(row => matchStore(row.store_id, {})).map(row => ({
+        ...row, can_submit: manager && ['paper_sign', 'hr_review'].includes(row.state),
+        can_complete: hr && row.state === 'hr_review', can_cancel: hr && row.state === 'paper_sign',
+      })),
+      reminders: [{ ...employment(people[2]), contract_end: offsetDay(today, 8), overdue: false }],
+    };
+    const row = renewalTasks.find(item => item.entry_id === scope.entry_id && matchStore(item.store_id, {}));
+    if (!row) return null;
+    const file = scope.kind === 'paper' ? row.paper : row.issued;
+    if (operation === 'document' && file) return { document: { ...file, mime: 'image/png', data: file.data || onboardingSampleImage(file.name) } };
+    if (operation === 'document_preview' && file) return { preview: { available: true, mime: 'image/png', data: file.data || onboardingSampleImage(file.name) } };
+    if (!body.idempotency_key) return null;
+    if (operation === 'submit_paper' && manager && ['paper_sign', 'hr_review'].includes(row.state) && scope.file) {
+      row.state = 'hr_review'; row.paper = { name: scope.file.name, hash: 'd'.repeat(64) };
+    } else if (operation === 'complete' && hr && row.state === 'hr_review' && scope.checked) row.state = 'completed';
+    else if (operation === 'cancel' && hr && row.state === 'paper_sign') row.state = 'cancelled';
+    else return null;
+    return { state: row.state };
+  }
+  const restrictions = [{
+    ...employment(people[3]), identity: '待核', company: company.legal_name_zh, store: allStores[0].display_name,
+    source_revision: 1, state: 'active', listed_on: offsetDay(today, -18), summary: '已覆核的離職交接紀錄（示範）',
+  }];
+  let restrictionRevision = 1;
+  function blacklist() {
+    return {
+      record_revision: restrictionRevision, can_manage: hr, can_request: manager, requests: [],
+      candidates: hr ? scopedPeople.map(person => ({ ...employment(person), label: person.name })) : [],
+      entries: restrictions.filter(row => matchStore(row.store_id, {})).map(({ summary, ...row }) => hr ? { ...row, summary } : row),
+    };
+  }
+  function editRestriction(scope, body) {
+    if (!hr || !body.idempotency_key || body.expected_revision !== restrictionRevision || !scope.summary
+      || !['active', 'clear'].includes(scope.state)) return null;
+    const person = scopedPeople.find(person => person.record === scope.entry_id);
+    if (!person) return null;
+    const row = restrictions.find(row => row.entry_id === scope.entry_id);
+    const change = { state: scope.state, summary: scope.summary };
+    if (row) Object.assign(row, change);
+    else restrictions.unshift({ ...employment(person), identity: '待核', company: company.legal_name_zh,
+      store: person.store.display_name, listed_on: today, ...change });
+    restrictionRevision++;
+    return blacklist();
+  }
+  const mpfRows = [people[1], people[2], people[3], people[4]].map((person, index) => ({
+    id: person.record, revision: 1, number: person.id, name: person.name, store_id: person.store.store_id,
+    store: person.store.display_name, company_id: company.company_id, company: company.legal_name_zh,
+    hire_on: offsetDay(today, -45), follow_on: today, due_on: offsetDay(today, index * 5 - 4),
+    status: index > 1 ? 'completed' : index ? 'waiting_employee' : 'prepare', plan: '示範強積金計劃', history: [],
+    ...(index ? { submission: { day: offsetDay(today, -6), reference: 'DEMO-MPF-001' } } : {}),
+    ...(index > 1 ? { completion: { day: offsetDay(today, -2), reference: 'DEMO-MPF-002' } } : {}),
+  }));
+  function mpf(operation, scope, body) {
+    const rows = mpfRows.filter(row => matchStore(row.store_id, {}));
+    if (operation === 'read') return { today, rows, can_manage: hr, can_remind: false };
+    if (!hr || !body.idempotency_key) return null;
+    if (!['batch_follow', 'batch_submit', 'batch_complete', 'progress'].includes(operation)) return null;
+    const updated = [], skipped = [];
+    const commands = operation === 'progress' ? [scope] : scope.rows || [];
+    for (const command of commands) {
+      const row = rows.find(row => row.id === command.id && row.revision === command.revision);
+      const receipt = command.receipt || scope.shared;
+      if (!row || row.status === 'completed') {
+        skipped.push({ id: command.id, reason: '已完成或版本已更新' });
+        continue;
+      }
+      if (operation === 'batch_follow' && scope.day) row.follow_on = scope.day;
+      else if (operation === 'batch_submit' && !row.submission && receipt?.day) {
+        row.status = scope.waiting_employee ? 'waiting_employee' : 'submitted';
+        row.submission = { day: receipt.day, reference: receipt.reference };
+      } else if (operation === 'batch_complete' && row.submission && receipt?.day) {
+        row.status = 'completed'; row.completion = { day: receipt.day, reference: receipt.reference };
+      } else if (operation === 'progress' && row.submission && ['submitted', 'waiting_employee', 'returned'].includes(scope.status)) row.status = scope.status;
+      else {
+        skipped.push({ id: command.id, reason: '待補齊遞交資料' });
+        continue;
+      }
+      row.revision++;
+      row.history.push({ operation, at, actor: '展示 HR', status: row.status });
+      updated.push(row.id);
+    }
+    return { updated, skipped };
+  }
+  const taxEntries = scopedPeople.map(person => ({
+    ...employment(person), company_name: company.legal_name_zh, label: person.name + ' · ' + person.id,
+  }));
+  const taxCases = [
+    { ...taxEntries[3], case_id: 'DEMO-TAX-1', employee_ref: taxEntries[3]?.entry_id, state: 'pending',
+      revision: 1, departure_on: offsetDay(today, 9), history: [] },
+    { ...taxEntries[4], case_id: 'DEMO-TAX-2', employee_ref: taxEntries[4]?.entry_id, state: 'held',
+      revision: 2, departure_on: offsetDay(today, 8), hold_until: offsetDay(today, 25),
+      history: [{ action: 'submit', on: today, reason: '已核對示範申報', proof: 'DEMO-IR56G' }] },
+  ];
+  function departureTax(scope, body) {
+    if (body.operation === 'read') return { entries: taxEntries, cases: taxCases };
+    if (!body.idempotency_key) return null;
+    let row = taxCases.find(item => item.case_id === scope.case_id);
+    if (!row && scope.action === 'create') {
+      const entry = taxEntries.find(item => item.entry_id === scope.entry_id);
+      if (!entry || !scope.departure_on) return null;
+      row = { ...entry, case_id: scope.case_id, employee_ref: entry.entry_id, state: 'pending',
+        revision: 0, departure_on: scope.departure_on, history: [] };
+      taxCases.unshift(row);
+    } else {
+      const state = { required: 'required', not_required: 'not_required', submit: 'held', notice: 'notice', release: 'released', cancel: 'cancelled' }[scope.action];
+      if (!row || !state) return null;
+      row.state = state;
+      if (state === 'held') row.hold_until = offsetDay(today, 30);
+    }
+    row.revision++;
+    row.history.push({ action: scope.action, on: scope.occurred_on || today, reason: scope.reason || '', proof: scope.proof || '' });
+    return { case: row };
+  }
+
+  const closedCosts = new Map();
+  function closingTotals(store) {
+    const { salary, employer, total } = storeTotals(people).find(row => row.store_id === store.store_id);
+    return { salary: amount(salary), employer_mpf: amount(employer), total: amount(total) };
+  }
+  function closeCost(store, period, reason = '示範月結定稿') {
+    const key = period + '/' + store.store_id;
+    const snapshot = {
+      snapshot_id: crypto.randomUUID(), company_id: company.company_id, store_id: store.store_id,
+      store_name: store.display_name, period, version: (closedCosts.get(key)?.version || 0) + 1,
+      source_hash: attendanceSourceHash, reason, created_at: at, totals: closingTotals(store),
+      delta: null, deadline: month + '-07', late: false,
+    };
+    closedCosts.set(key, snapshot);
+    return snapshot;
+  }
+  if (storeIds.includes(allStores[1].store_id)) closeCost(allStores[1], lastMonth);
+  function closing(operation, scope, body) {
+    const rows = stores.filter(store => matchStore(store.store_id, scope));
+    if (operation === 'context') return hr ? { scope_pairs: pairs } : null;
+    if (operation === 'summary_context') return { scope_pairs: pairs };
+    const period = scope.period || lastMonth;
+    const snapshots = rows.map(store => closedCosts.get(period + '/' + store.store_id)).filter(Boolean);
+    const summary = rows.map(store => {
+      const saved = closedCosts.get(period + '/' + store.store_id);
+      return { store_id: store.store_id, store_name: store.display_name, version: saved?.version ?? null,
+        closed_at: saved?.created_at ?? null, total: saved?.totals.total ?? null,
+        difference: saved ? '286.00' : null, snapshot_id: saved?.snapshot_id ?? null };
+    });
+    if (operation === 'summary') return { company_id: company.company_id, period, records: summary };
+    if (operation === 'summary_file' && snapshots.length) return {
+      filename: '示範成本月結-' + period + '.csv',
+      content: '\ufeff月份,門店,核定版本,已核成本\n' + summary.map(row => [period, row.store_name, row.version, row.total].join(',')).join('\n'),
+    };
+    if (!hr) return null;
+    if (operation === 'history') return { snapshots, count: snapshots.length };
+    const previewHash = attendanceSourceHash;
+    const reports = rows.map(store => {
+      const previous = closedCosts.get(period + '/' + store.store_id);
+      const missing = period >= month || store === allStores[2];
+      const blockers = missing ? ['cost_sources_pending'] : previous ? ['cost_source_unchanged'] : [];
+      return {
+        store_id: store.store_id, store_name: store.display_name, version: previous?.version || 0, previous, blockers,
+        eligible: !blockers.length, totals: missing ? null : closingTotals(store), delta: null, source_hash: attendanceSourceHash,
+        source: { basis: '示範考勤、已核薪資及僱主供款', read_at: at, issue_counts: missing ? { 待補店長考勤: 1 } : {} },
+      };
+    });
+    if (operation === 'preview') return { preview_hash: previewHash, period, deadline: month + '-07', late: false, reports };
+    if (operation === 'finalize' && body.idempotency_key && scope.preview_hash === previewHash && reports.length
+      && reports.every(row => row.eligible)) return { snapshots: rows.map(store => closeCost(store, period)), payment_effects: false };
+    return null;
+  }
+  const overtimePolicy = { line_id: 'DEMO-OT', version: 2, content: {
+    name: '門店每月加班結算', store_ids: storeIds, active: true, effective_from: lastMonth + '-01', mode: 'monthly',
+    mandatory_months: [], optional_months: [], manager_approval: true, deadline_day: 7,
+    responsible_account: 'demo-store_manager', proxy_account: null, mapping: {},
+  } };
+  const overtimeTasks = new Map();
+  const overtimeScope = scope => [scope.company_id || company.company_id, scope.store_id || storeIds[0], scope.period || month].join('/');
+  function overtimePreview(scope) {
+    const store = scope.store_id || storeIds[0];
+    const day = (scope.period || month) + '-01';
+    return {
+      preview_hash: attendanceSourceHash, deadline: month + '-07', mode: 'monthly', can_launch: hr,
+      manager_required: true, responsible_account: 'demo-store_manager', allow_defer: false, retained_as_comp_off: false,
+      missing: [], source_fields: [], source_records: [],
+      rows: scopedPeople.filter(person => person.store.store_id === store).slice(0, 2).map((person, index) => ({
+        employee_ref: person.record, employee_no: person.id, name: person.name, source_id: person.id + '-OT',
+        day, approved: index ? '2.00' : '4.00', used: '0.00', paid: '0.00',
+        available_hours: index ? '2.00' : '4.00', mandatory: true, due_on: month + '-07', policy_version: 2,
+        cashout_amount: hr ? (index ? '240.00' : '480.00') : null,
+      })),
+    };
+  }
+  function overtimeTask(scope, state) {
+    return { task_id: crypto.randomUUID(), state, revision: 1, history: [],
+      content: { preview: overtimePreview(scope), decision: null, manager_evidence: null, hr_evidence: null, verified_records: [] } };
+  }
+  overtimeTasks.set(overtimeScope({}), overtimeTask({}, manager ? 'pending_manager' : 'pending_hr'));
+  function overtime(operation, scope, body) {
+    if (scope.store_id && !matchStore(scope.store_id, scope)) return null;
+    const key = overtimeScope(scope);
+    const task = overtimeTasks.get(key);
+    if (operation === 'context') return {
+      task, policies: [overtimePolicy], can_manage: hr, manager_accounts: [{ account_id: 'demo-store_manager', label: '海棠店店長' }],
+    };
+    if (operation === 'rules' && hr) {
+      const { name, mode, mandatory_months, optional_months, manager_approval, deadline_day } = overtimePolicy.content;
+      return { today, can_manage: true, scope_pairs: pairs, pairs, rules: [{
+        id: overtimePolicy.line_id, version: 2, can_edit: true,
+        versions: [{ version: 2, name, mode, mandatory_months, optional_months, manager_approval, deadline_day, recorded_at: at }],
+        applications: pairs.map(pair => ({ ...pair, version: 2, effective_from: lastMonth + '-01', stops_on: null })),
+      }] };
+    }
+    if (operation === 'preview' && hr) return overtimePreview(scope);
+    if (!body.idempotency_key) return null;
+    if (operation === 'launch' && hr && !task) overtimeTasks.set(key, overtimeTask(scope, 'pending_manager'));
+    else if (operation === 'decide' && manager && task?.state === 'pending_manager') {
+      task.state = 'pending_hr'; task.content.decision = scope.decision || scope.action; task.revision++;
+    } else if (operation === 'review' && hr && task?.state === 'pending_hr') {
+      task.state = scope.action === 'return' || scope.decision === 'return' ? 'returned' : 'approved'; task.revision++;
+    } else return null;
+    return { task: overtimeTasks.get(key) };
+  }
+
   const settlements = [
     ['岑樂謙', 0, '6280.00', null], ['鄧嘉苗', 0, '3975.00', 'yes'],
     ['鍾晴安', 1, '5420.00', null], ['江子祺', 2, '7160.00', null],
@@ -575,6 +944,28 @@
     history: choice ? [{ approved_revision: 1, revision: 1, choice, actor_label: '示範出納', recorded_at: at }] : [],
   }));
 
+  const settlementDownloads = new Map();
+  function cashierSettlement(operation, scope, body) {
+    if (operation === 'context') return { scope_pairs: pairs };
+    if (operation === 'list') return settlementList(scope);
+    const record = settlements.find(row => row.batch_id === scope.batch_id && row.employee_ref === scope.employee_ref && matchStore(row.store_id, scope));
+    if (!record) return null;
+    if (operation === 'get') return record;
+    if (!body.idempotency_key || body.expected_revision !== record.confirmation.revision) return null;
+    if (operation === 'download') {
+      const download_id = crypto.randomUUID();
+      settlementDownloads.set(download_id, record);
+      return { record, receipt: { download_id, filename: '示範離職結算.csv',
+        content: '\ufeff員工,批准金額（HK$）,月份\n' + [record.display_name, record.approved_amount, record.period].join(',') } };
+    }
+    if (operation !== 'confirm' || settlementDownloads.get(scope.download_id) !== record
+      || !['yes', 'no', 'later'].includes(scope.choice)) return null;
+    const revision = record.confirmation.revision + 1;
+    record.confirmation = { choice: scope.choice, revision, recorded_at: at };
+    record.history.push({ approved_revision: 1, revision, choice: scope.choice, actor_label: '示範出納', recorded_at: at });
+    settlementDownloads.delete(scope.download_id);
+    return { record, receipt: {} };
+  }
   function settlementList(scope) {
     const all = settlements.filter(row => matchStore(row.store_id, scope) && (!scope.period || row.period === scope.period));
     const settled = all.filter(row => row.confirmation.choice === 'yes');
@@ -583,23 +974,171 @@
     return { records, count: records.length, counts: { all: all.length, settled: settled.length, pending: pending.length } };
   }
 
+  const payrollLedger = scopedPeople.map(person => {
+    const paid = person.index !== 1;
+    return {
+      ...employment(person), record_id: person.record, revision: 1, display_name: person.name, period: month,
+      payment_status: paid ? 'paid' : 'unpaid', remaining: paid ? '0.00' : amount(person.base * .95), kind: 'monthly',
+      receivable: '0.00', source_current: true, payslip_ready: paid, mpf_complete: paid, issue: null,
+      amounts: { net: amount(person.base * .95), employee_mpf: amount(person.base * .05), employer_mpf: amount(person.base * .05) },
+      document_source_hash: attendanceSourceHash, documents: [], attempts: [], deliveries: [], delivery_jobs: [], history: [],
+    };
+  });
+  function ledger(operation, scope, body) {
+    if (operation === 'context') return { scope_pairs: pairs.map(pair => ({ ...pair, hr, cashier: role === 'cashier', manager: false })) };
+    const records = payrollLedger.filter(row => matchStore(row.store_id, scope));
+    if (operation === 'list') return { records, available: [], count: records.length };
+    const record = records.find(row => row.record_id === scope.record_id);
+    if (operation === 'get') return record;
+    if (!hr || !body.idempotency_key) return null;
+    if (operation === 'payslip_preview') return {
+      preview_id: scope.preview_id, company_id: company.company_id, store_ids: scope.store_ids, period: scope.period,
+      expires_at: new Date(Date.now() + 3600000).toISOString(),
+      rows: records.filter(row => row.period === scope.period).map(row => ({
+        ...row, eligible: false, reason: row.documents.length ? 'delivery_recipient_unverified' : 'payslip_document_missing',
+        document: row.documents.at(-1), recipient: null,
+      })),
+    };
+    if (operation === 'generate' && record?.payslip_ready && !record.documents.length) {
+      record.documents.push({ document_id: crypto.randomUUID(), sha256: attendanceSourceHash, version: 1, source_hash: attendanceSourceHash });
+      record.revision++;
+      return { record, receipt: {} };
+    }
+    return null;
+  }
+
+  const demoCompany = { ...company, code: 'DEMO', legal_name_en: 'Demo Harbour Dining Limited',
+    effective_from: lastMonth + '-01', status: 'active', record_revision: 2,
+    assets: { signature: true, seal: false }, can_manage: false, can_configure: false };
+  const positionSet = ['侍應', '廚務助理', '樓面主任'];
+  const positionRecords = positionSet.map((name, index) => ({
+    id: 'DEMO-POS-' + index, name, category: 'store', active: true, company_ids: [company.company_id], store_ids: storeIds,
+  }));
+  const settingContent = {
+    attendance_deadline_day: 3, dingtalk_sync: { enabled: false, frequency: 'daily', time: '08:30', weekday: 1, day_of_month: 1, contents: ['organization', 'attendance'] },
+    positions: positionSet, position_records: positionRecords, store_positions: positionSet,
+    salary_hints: pairs.map(pair => ({ ...pair, position: '侍應', pay_basis: 'monthly', salary: '18000.00' })),
+    renewal_days: 30, reminder_time: '09:00', report_period: 'month', report_chart: 'trend',
+    payment_reasons: ['資料待補', '銀行回覆待核'],
+  };
+  const businessSettings = { values: settingContent, record_revision: 2 };
+  const directoryFields = { revision: 1, headers: Array.from({ length: 65 }, (_, index) => rosterColumns[index] || ''),
+    layout: { columns: [], details: [], custom: [] }, history: [] };
+  const templates = Object.fromEntries(['full_time', 'part_time'].map((kind, index) => [kind, {
+    record_revision: 1, builtin: { filename: index ? '示範兼職合約.docx' : '示範全職合約.docx', template_hash: attendanceSourceHash },
+    values: null,
+  }]));
+  const workflowConfig = {
+    form: { record_revision: 1, values: { email_visible: true, email_hint: '員工私人電郵', document_hints: {}, extra_documents: [] } },
+    templates, core_fields: { name: '姓名', english_name: '英文姓名', phone: '聯絡電話' },
+    core_documents: fileNames, fields: { name: '姓名', start_date: '入職日期', salary: '薪資' }, history: [],
+  };
+  const accessRequests = [{
+    request_id: 'DEMO-ACCESS-01', entry_id: people[0].record, employee_name: people[0].name, employee_no: people[0].id,
+    requester: '海棠店店長', reason: '核實本人紙本文件', item: 'identity', representation: 'text',
+    document_id: '', state: 'pending', record_revision: 1, created_at: at, expires_at: null, review_note: '', history: [],
+  }];
+  const accessSetting = { duration_minutes: 5, record_revision: 1, allowed_minutes: [1, 5, 10, 15, 30, 60, 120, 1440] };
+  function sensitiveAccess(operation, scope, body) {
+    if (operation === 'settings') return accessSetting;
+    const restriction = scope.item === 'restriction_reason';
+    if (['read', 'catalog', 'files'].includes(operation)) {
+      const person = scope.entry_id ? scopedPeople.find(row => row.record === scope.entry_id) : undefined;
+      if (scope.entry_id && !person) return null;
+      const item = { item: restriction ? 'restriction_reason' : 'identity', representation: 'text', document_id: '', available: true };
+      return {
+        requests: accessRequests.filter(row => !scope.entry_id || row.entry_id === scope.entry_id),
+        can_review: hr || administrator, can_request: manager, duration_minutes: accessSetting.duration_minutes,
+        items: person && operation !== 'files' ? [{ ...item, label: restriction ? '限制原因' : '身份證資料' }] : [],
+        server_now: new Date().toISOString(),
+      };
+    }
+    if (!body.idempotency_key) return null;
+    if (operation === 'save-settings' && (hr || administrator) && accessSetting.allowed_minutes.includes(scope.duration_minutes)) {
+      Object.assign(accessSetting, { duration_minutes: scope.duration_minutes, record_revision: accessSetting.record_revision + 1 });
+    } else if (operation === 'review' && (hr || administrator)) {
+      const row = accessRequests.find(item => item.request_id === scope.request_id && item.state === 'pending');
+      if (!row) return null;
+      Object.assign(row, { state: scope.decision === 'approve' ? 'approved' : 'denied', review_note: scope.note, record_revision: 2 });
+    } else if (operation === 'request' && manager) {
+      const person = scopedPeople.find(row => row.record === scope.entry_id);
+      if (!person) return null;
+      accessRequests.unshift({ ...accessRequests[0], ...scope, employee_name: person.name,
+        employee_no: person.id, state: 'pending', record_revision: 1, created_at: at, history: [] });
+    } else return null;
+    return { saved: true };
+  }
+  const connection = { enabled: false, configured: true, operator_bound: true, organization_label: '示範餐飲企業', operator_name: '示範同步帳戶', today };
+  const archivedDocs = { enabled: false, configured: true, bucket: 'demo-hr-archive', region: 'cn-shenzhen',
+    local_originals_retained: true, local: { folder: '示範文件存檔', verified: 8, pending: 1, failed: 0 },
+    counts: { pending: 1, archived: 2, failed: 0 },
+    recent: [{ source_kind: 'onboarding', filename: '示範入職合約.pdf', state: 'archived', verified_at: at,
+      local_verified_at: at, issue: null, content_hash: attendanceSourceHash }],
+  };
+  function permissionDirectory() {
+    const groups = Object.entries(profiles).map(([id, detail]) => ({
+      id, label: detail.label, active: true, native_sync_state: 'settled', revision: 1,
+      capabilities: detail.capabilities, duties: [id],
+    }));
+    const accounts = groups.map(group => ({
+      user: 'demo-' + group.id, label: '示範' + group.label, active: true, revision: 1, account_binding: null,
+      grants: [{ id: 'grant-' + group.id, role: null, group_id: group.id, scope_kind: 'pair',
+        scope_key: company.company_id + '/' + storeIds[0], company: company.company_id, store: storeIds[0],
+        active: true, effective: true, revision: 1, group_revision: 1, effective_from: at, effective_to: null,
+        capabilities: group.capabilities, denied_capabilities: [] }],
+    }));
+    return {
+      catalog: { model: 'groups', environment: 'synthetic_only', can_manage: true, groups, memberships: accounts[0].grants,
+        functions: [...new Set(groups.flatMap(group => group.capabilities))].map(id => ({ id, available: true })), duties: groups.map(group => group.id) },
+      accounts, organization: {
+        companies: [{ id: company.company_id, label: company.legal_name_zh, active: true, revision: 1 }],
+        stores: stores.map(store => ({ id: store.store_id, label: store.display_name, active: true, revision: 1 })),
+        company_stores: stores.map(store => ({ company: company.company_id, store: store.store_id, active: true, revision: 1 })),
+      },
+    };
+  }
+
   const readers = {
     'local-ui/context': [null, () => context],
-    'workspace/company-management/catalog': [null, () => ({
-      values: {
-        positions: ['侍應', '廚務助理', '樓面主任'], store_positions: ['侍應', '廚務助理', '樓面主任'],
-        salary_hints: pairs.map(pair => ({ ...pair, position: '侍應', pay_basis: 'monthly', salary: '18000.00' })),
-        payment_reasons: [], report_period: 'month', report_chart: 'trend',
-      },
-    })],
+    'workspace/local-ui/context': [null, () => context],
+    'workspace/company-management/catalog': [null, () => businessSettings],
     'workspace/homepage/read': [null, home],
     'workspace/homepage/search': [null, search],
     'company-management/organization': ['organization-chart', () => ({
       available: true, organization: company.legal_name_zh, read_at: at, root_id: 'demo-root',
       nodes: stores.map(store => ({ id: store.store_id, parent_id: 'demo-root', name: store.display_name })),
     })],
+    'workspace/company-management/list': ['signing-assets', () => ({ records: [demoCompany], can_create: false })],
+    'workspace/company-management/stores_read': ['signing-assets', () => ({ stores, store_ids: storeIds, record_revision: 1 })],
+    'workspace/company-management/history': ['signing-assets', () => ({ records: [{
+      company: company.legal_name_zh, kind: 'signature', revision: 2, at, actor: '示範 HR', values: { signature: true },
+    }] })],
+    'workspace/company-management/settings_read': ['settings-center', () => hr || administrator ? businessSettings : null],
+    'workspace/company-management/settings_save': ['settings-center', (scope, body) => {
+      if (!hr || !body.idempotency_key || body.expected_revision !== businessSettings.record_revision) return null;
+      Object.assign(settingContent, scope.values);
+      businessSettings.record_revision++;
+      return businessSettings;
+    }],
+    'workspace/company-management/sync_status': ['dingtalk-settings', () => ({ schedule: settingContent.dingtalk_sync, next_at: null, latest: null })],
+    'workspace/dingtalk-departures/connection_status': ['dingtalk-settings', () => connection],
+    'workspace/cloud-archive/status': ['cloud-archive', () => archivedDocs],
+    'workspace/reference-data/read': ['settings-center', () => hr ? {
+      positions: settingContent.position_records, companies: [company], stores, record_revision: 1, baseline_hash: attendanceSourceHash,
+    } : null],
+    'workspace/workflow-configuration/read': ['signing-assets', () => hr ? workflowConfig : null],
+    'workspace/native-permissions/read': ['settings-center', () => administrator ? permissionDirectory() : null],
+    'roster-management/fields_read': ['roster', () => hr ? directoryFields : null],
+    'roster-management/fields_save': ['roster', (scope, body) => {
+      if (!hr || !body.idempotency_key || body.expected_revision !== directoryFields.revision || !scope.layout) return null;
+      directoryFields.layout = scope.layout;
+      directoryFields.revision++;
+      return directoryFields;
+    }],
     'roster-management/read': ['roster', roster],
     'workspace/roster-management/read': ['roster', roster],
+    'workspace/roster-management/blacklist-read': ['blacklist', blacklist],
+    'workspace/roster-management/blacklist-review': ['blacklist', editRestriction],
     'workspace/compensation-drafts/context': ['compensation', () => ({
       scope_pairs: pairs, companies: [{ ...company, name: company.legal_name_zh }],
       stores: stores.map(store => ({ ...store, name: store.display_name })),
@@ -610,16 +1149,21 @@
     'workspace/payroll-batches/attendance_details': ['attendance-review', attendance],
     'workspace/payroll-batches/store_context': ['monthly-attendance', storeAttendance],
     'workspace/store-costs/read': ['costs', costs],
-    'workspace/offboarding/read': ['personnel', () => ({
-      cases: [], employees: [], scope_issue: null, progress_only: true, progress_cases: [departureCase],
-    })],
-    'workspace/cashier-settlements/context': ['cashier', () => ({ scope_pairs: pairs })],
-    'workspace/cashier-settlements/list': ['cashier', settlementList],
-    'workspace/cashier-settlements/get': ['cashier', scope => settlements.find(row =>
-      row.batch_id === scope.batch_id && row.employee_ref === scope.employee_ref && matchStore(row.store_id, scope))],
+    'workspace/departure-tax': ['departure-tax', departureTax],
+    'workspace/personnel-cases/read': ['personnel', () => ({ cases: [], identities: [] })],
   };
 
-  // Reads and attendance rehearsal are confined to this page. Nothing is forwarded over HTTP.
+  const workflows = {
+    'workspace/offboarding': ['personnel', departureCommand],
+    'workspace/renewal-tasks': ['renewals', renewals],
+    'mpf-followups': ['mpf-followups', mpf],
+    'workspace/overtime-settlement': ['overtime', overtime],
+    'workspace/cost-closing': ['cost-closing', closing],
+    'workspace/cashier-settlements': ['cashier', cashierSettlement],
+    'workspace/payment-ledger': [hr ? 'payslips' : 'cashier', ledger],
+    'workspace/sensitive-access': [manager ? 'blacklist' : 'access-settings', sensitiveAccess],
+  };
+  // The existing screens read and update fictional data within this tab.
   localStorage.setItem('webite.preview.login-service', 'company');
   window.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href);
@@ -634,13 +1178,19 @@
     const [section, read] = Object.hasOwn(readers, path) ? readers[path] : [];
     const scope = body.payload || {};
     const onboardingPath = path.match(/^(?:workspace\/)?onboarding-flow\/(.+)$/)?.[1];
+    const route = path.slice(0, path.lastIndexOf('/'));
+    const operation = path.slice(path.lastIndexOf('/') + 1);
+    const [workflowSection, workflow] = Object.hasOwn(workflows, route) ? workflows[route] : [];
     let data = null;
     if (onboardingPath) {
       const bearer = new Headers(init.headers).get('Authorization')?.replace(/^Bearer /, '');
       data = saveOnboarding(onboardingPath, scope, body, bearer);
-    } else if (role === 'hr' && path === 'workspace/payroll-batches/attendance_pass' && init.method === 'POST' && body.idempotency_key) {
+    } else if (hr && path === 'workspace/payroll-batches/attendance_pass' && init.method === 'POST' && body.idempotency_key) {
       data = confirmAttendance(scope);
-    } else if (read && (!section || canView(section))) data = read(scope);
+    } else if (route === 'workspace/payroll-batches' && ['store_confirm', 'store_resolve_days'].includes(operation)) {
+      data = storeAttendanceCommand(operation, scope, body);
+    } else if (workflow && canView(workflowSection)) data = await workflow(operation, scope, body);
+    else if (read && (!section || canView(section))) data = await read(scope, body);
     if (!data) {
       return Response.json({ error: { code: 'RESOURCE_UNAVAILABLE' } }, { status: 422 });
     }
@@ -649,6 +1199,9 @@
       'payroll-batches': 'private_roster_payroll_review',
       'compensation-drafts': 'private_roster_compensation_drafts',
       'cashier-settlements': 'private_roster_cashier_settlement',
+      'overtime-settlement': 'private_roster_overtime_settlement',
+      'payment-ledger': 'private_roster_payment_ledger',
+      'dingtalk-departures': 'local_dingtalk_integration',
       offboarding: 'local_offboarding_workflow',
     }[domain] || (path.startsWith('workspace/') || isEmployee ? 'local_synthetic_only' : 'local_company_directory');
     return Response.json({ data, meta: { environment, production_ready: false } });
