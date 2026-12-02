@@ -18,6 +18,11 @@
   color: #f8d7e2;
 }
 
+.demo-role-jump,
+.demo-store-icon {
+  display: none;
+}
+
 .demo-roles {
   display: flex;
   flex-wrap: wrap;
@@ -52,6 +57,44 @@
 
 @media (min-width: 721px) {
   .demo-banner { padding-inline-start: 222px; }
+}
+
+@media (max-width: 720px) {
+  html[data-webite-demo] #app { min-height: 100svh; }
+
+  .demo-banner { padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+
+  .demo-role-jump {
+    align-items: center;
+    color: #813b51;
+    display: inline-flex;
+    font-size: .8125rem;
+    margin-inline-start: auto;
+    min-height: 44px;
+    padding-inline: .5rem;
+    text-decoration: none;
+  }
+
+  html[data-demo-role="store_manager"] .role-home .home-toolbar {
+    padding: 0 0 .5rem;
+  }
+
+  html[data-demo-role="store_manager"] .role-home :is(.home-search,.home-notifications,.manager-heading h2) {
+    display: none;
+  }
+
+  html[data-demo-role="store_manager"] .role-home .manager-heading small {
+    align-items: center;
+    border-inline-start: 0;
+    color: #453634;
+    display: inline-flex;
+    font-size: .875rem;
+    font-weight: 650;
+    gap: .375rem;
+    padding-inline-start: 0;
+  }
+
+  .demo-store-icon { display: inline-block; }
 }
 
 .workspace-logout,

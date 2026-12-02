@@ -9,7 +9,8 @@
   const profiles = {
     super_admin: { label: '管理員', capabilities: ['organization.manage'], shortcuts: ['settings', 'organization', 'roster'] },
     hr: { label: 'HR', capabilities: ['payroll.calculate', 'cost.summary'], shortcuts: ['roster', 'attendance', 'payroll', 'costs'] },
-    store_manager: { label: '店長', capabilities: ['attendance.confirm', 'cost.summary'], shortcuts: ['monthly-attendance', 'costs', 'roster'], storeCount: 1 },
+    store_manager: { label: '店長', capabilities: ['attendance.confirm', 'cost.summary'],
+      shortcuts: ['onboarding', 'offboarding', 'monthly-attendance', 'costs', 'roster', 'settings', 'privacy'], storeCount: 1 },
     regional_manager: { label: '區域經理', capabilities: ['cost.summary', 'progress.read'], shortcuts: ['costs', 'onboarding'], storeCount: 2 },
     finance: { label: '財務', capabilities: ['cost.summary'], shortcuts: ['costs'] },
     cashier: { label: '出納', capabilities: ['payment.detail.read'], shortcuts: ['cashier'] },
@@ -22,7 +23,13 @@
   const storeIds = stores.map(store => store.store_id);
   document.documentElement.dataset.demoRole = role;
   document.addEventListener('DOMContentLoaded', () => {
-    const nav = document.querySelector('.demo-roles');
+    const nav = document.getElementById('demo-role-links');
+    const banner = nav.parentElement;
+    const app = document.getElementById('app');
+    const mobile = matchMedia('(max-width: 720px)');
+    const placeBanner = () => mobile.matches ? app.after(banner) : app.before(banner);
+    placeBanner();
+    mobile.addEventListener('change', placeBanner);
     for (const [id, { label }] of Object.entries(profiles)) {
       const link = document.createElement('a');
       link.href = `?role=${id}#screen/home`;
@@ -62,12 +69,14 @@
   const shortcuts = {
     settings: { label: '設定中心', section: 'settings-center', icon: 'settings', description: '查看公司管理入口' },
     organization: { label: '組織架構', section: 'organization-chart', icon: 'store', description: '查看公司與門店組織' },
+    privacy: { label: '隱私顯示', section: 'privacy-display', icon: 'lock', description: '調整顯示偏好' },
     roster: { label: '花名冊', section: 'roster', icon: 'users', description: '搜尋員工，查看任職資料' },
     attendance: { label: '考勤覆核', section: 'attendance-review', icon: 'calendar', description: '查看原打卡與店長核對值' },
     payroll: { label: '每月薪資', section: 'compensation', icon: 'wallet', description: '查看薪項與待核定紀錄' },
     'monthly-attendance': { label: '每月考勤確認', section: 'monthly-attendance', icon: 'calendar', description: '查看本店考勤和打卡來源' },
     costs: { label: '門店人力成本', section: 'costs', icon: 'chart', description: '按門店比較日、週、月成本' },
     onboarding: { label: '人事進度總覽', section: 'onboarding', icon: 'users', description: '查看授權門店的入職案件進度' },
+    offboarding: { label: '辦理離職', section: 'personnel', icon: 'document', description: '查看本店離職案件進度' },
     cashier: { label: '出納付款', section: 'cashier', icon: 'wallet', description: '核對已批准金額與付款狀態' },
   };
   const actions = profile.shortcuts.map(id => ({ id, ...shortcuts[id] }));
@@ -127,7 +136,10 @@
       },
       store_manager: {
         metrics: [staffMetric],
-        tasks: [task('attendance', '本店考勤待補來源', attendancePending, '人', 'monthly-attendance')],
+        tasks: [
+          task('attendance', '本店考勤待補來源', attendancePending, '人', 'monthly-attendance'),
+          task('onboarding', '本店入職跟進', pendingCases, '宗', 'onboarding'),
+        ],
       },
       regional_manager: { metrics: [storeMetric('costs'), costMetric, progressMetric], tasks: [progressTask] },
       finance: { metrics: [storeMetric('costs'), costMetric], tasks: [] },
@@ -394,7 +406,7 @@
   }
 
   const onboardingCases = allStores.map((store, index) => ({
-    case_id: `DEMO-ON-${index + 1}`, name: `入職案件 ${index + 1}`, record_revision: 1,
+    case_id: `DEMO-ON-${index + 1}`, name: role === 'store_manager' ? '方采言' : `入職案件 ${index + 1}`, record_revision: 1,
     company_id: company.company_id, company_name: company.legal_name_zh,
     store_id: store.store_id, store_name: store.display_name,
     stage: ['collecting', 'hr_review', 'paper_sign'][index],
@@ -402,6 +414,10 @@
     employment_kind: '全職', created_at: at, updated_at: at, missing: [], actions: [], history: [],
     formal_ready: false, employment_activated: false,
   }));
+  const departureCase = {
+    case_id: 'DEMO-OFF-1', company_id: company.company_id, store_id: allStores[0].store_id,
+    name: '陳樂棠', employee_no: 'DEMO-104', state: 'submitted', termination_on: null, files_complete: false,
+  };
   const settlements = [
     ['岑樂謙', 0, '6280.00', null], ['鄧嘉苗', 0, '3975.00', 'yes'],
     ['鍾晴安', 1, '5420.00', null], ['江子祺', 2, '7160.00', null],
@@ -448,6 +464,9 @@
     'workspace/payroll-batches/store_context': ['monthly-attendance', storeAttendance],
     'workspace/store-costs/read': ['costs', costs],
     'workspace/onboarding-flow/read': ['onboarding', () => ({ cases: onboardingCases.filter(row => storeIds.includes(row.store_id)) })],
+    'workspace/offboarding/read': ['personnel', () => ({
+      cases: [], employees: [], scope_issue: null, progress_only: true, progress_cases: [departureCase],
+    })],
     'workspace/cashier-settlements/context': ['cashier', () => ({ scope_pairs: pairs })],
     'workspace/cashier-settlements/list': ['cashier', settlementList],
     'workspace/cashier-settlements/get': ['cashier', scope => settlements.find(row =>
@@ -475,6 +494,7 @@
       'payroll-batches': 'private_roster_payroll_review',
       'compensation-drafts': 'private_roster_compensation_drafts',
       'cashier-settlements': 'private_roster_cashier_settlement',
+      offboarding: 'local_offboarding_workflow',
     }[domain] || (path.startsWith('workspace/') ? 'local_synthetic_only' : 'local_company_directory');
     return Response.json({ data, meta: { environment, production_ready: false } });
   };
