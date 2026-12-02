@@ -8,7 +8,7 @@
   ];
   const profiles = {
     super_admin: { label: '管理員', capabilities: ['organization.manage'], shortcuts: ['settings', 'organization', 'roster'] },
-    hr: { label: 'HR', capabilities: ['payroll.calculate', 'cost.summary'], shortcuts: ['roster', 'attendance', 'payroll', 'costs'] },
+    hr: { label: 'HR', capabilities: ['payroll.calculate', 'cost.summary'], shortcuts: ['roster', 'attendance', 'payroll', 'costs', 'onboarding'] },
     store_manager: { label: '店長', capabilities: ['attendance.confirm', 'cost.summary'],
       shortcuts: ['onboarding', 'offboarding', 'monthly-attendance', 'costs', 'roster', 'settings', 'privacy'], storeCount: 1 },
     regional_manager: { label: '區域經理', capabilities: ['cost.summary', 'progress.read'], shortcuts: ['costs', 'onboarding'], storeCount: 2 },
@@ -75,7 +75,7 @@
     payroll: { label: '每月薪資', section: 'compensation', icon: 'wallet', description: '查看薪項與待核定紀錄' },
     'monthly-attendance': { label: '每月考勤確認', section: 'monthly-attendance', icon: 'calendar', description: '查看本店考勤和打卡來源' },
     costs: { label: '門店人力成本', section: 'costs', icon: 'chart', description: '按門店比較日、週、月成本' },
-    onboarding: { label: '人事進度總覽', section: 'onboarding', icon: 'users', description: '查看授權門店的入職案件進度' },
+    onboarding: { label: ['hr', 'store_manager'].includes(role) ? '入職跟進' : '人事進度總覽', section: 'onboarding', icon: 'users', description: '查看授權門店的入職案件進度' },
     offboarding: { label: '辦理離職', section: 'personnel', icon: 'document', description: '查看本店離職案件進度' },
     cashier: { label: '出納付款', section: 'cashier', icon: 'wallet', description: '核對已批准金額與付款狀態' },
   };
@@ -92,7 +92,8 @@
     companies: [company], stores, scope_pairs: pairs, identity_candidates: [],
     onboarding_flow_enabled: canView('onboarding'),
     onboarding_scope_pairs: canView('onboarding') ? pairs.map(pair => ({
-      ...pair, can_initiate: false, can_review: false, can_read_detail: false, can_read_progress: true,
+      ...pair, can_initiate: role === 'store_manager', can_review: role === 'hr',
+      can_read_detail: ['store_manager', 'hr'].includes(role), can_read_progress: true,
     })) : [],
     settings_access: { signing_company_ids: [], dingtalk_manage: false, sensitive_access_manage: false, business_settings_manage: false },
   };
@@ -405,15 +406,155 @@
     };
   }
 
-  const onboardingCases = allStores.map((store, index) => ({
-    case_id: `DEMO-ON-${index + 1}`, name: role === 'store_manager' ? '方采言' : `入職案件 ${index + 1}`, record_revision: 1,
-    company_id: company.company_id, company_name: company.legal_name_zh,
-    store_id: store.store_id, store_name: store.display_name,
-    stage: ['collecting', 'hr_review', 'paper_sign'][index],
-    start_date: `${month}-15`, position: ['侍應', '廚務助理', '值班主管'][index],
-    employment_kind: '全職', created_at: at, updated_at: at, missing: [], actions: [], history: [],
-    formal_ready: false, employment_activated: false,
+  const employeeFiles = ['identity', 'bank', 'address', 'health', 'identity_declaration'];
+  const fileNames = { identity: '身份證明', bank: '銀行證明', address: '住址證明', health: '健康申報', identity_declaration: '身份證檢查聲明書', signed_contract: '已簽僱傭合約' };
+  const onboardingDrafts = new Map();
+  const onboardingInvites = new Map();
+  const exampleIntake = { trial: false, residency: 'permanent', original_checked: true, hired: true, trial_hours: '', trial_rate: '' };
+  const examplePersonal = {
+    english_name: 'DEMO EMPLOYEE', phone: '50000000', address: '示範地址', bank_name: '示範銀行',
+    bank_account: '00001234', bank_holder: 'DEMO EMPLOYEE', marital_status: '未婚',
+    emergency_name: '示範聯絡人', emergency_phone: '50000001', emergency_relationship: '親友', email: '',
+  };
+  const sampleFiles = id => employeeFiles.map(kind => ({
+    id: id + '-' + kind, kind, name: '示範' + fileNames[kind] + '.png', mime: 'image/png', size: 2048,
   }));
+  function sampleOnboarding(index, store, name, stage) {
+    const id = `00000000-0000-4000-8001-${String(index).padStart(12, '0')}`;
+    const terms = { name, start_date: today, position: '侍應', employment_kind: 'full_time', pay_basis: 'monthly', salary: '18000.00', salary_structure: 'base', allowance: '0' };
+    const submitted = stage !== 'collecting', paper = ['paper_sign', 'hr_final', 'completed'].includes(stage);
+    return {
+      ...terms, terms, case_id: id, record_revision: 1, company_id: company.company_id, company_name: company.legal_name_zh,
+      store_id: store.store_id, store_name: store.display_name, stage, created_at: at, updated_at: at, actions: [],
+      intake: { ...exampleIntake }, personal_submitted: submitted, ...(submitted ? { personal: { ...examplePersonal, name } } : {}),
+      required_documents: employeeFiles, allowed_documents: employeeFiles,
+      attachments: [...(submitted ? sampleFiles(id) : []), ...(paper ? [{
+        id: id + '-paper', kind: 'signed_contract', name: '示範已簽僱傭合約.png', mime: 'image/png', size: 2048, pages: 1, page_number: 1,
+      }] : [])],
+      ...(paper ? { issued: { id: id + '-issued', name: '示範僱傭合約', hash: id, package_hash: id, pages: 1 }, signed_pages: 1, return_pages: [1] } : {}),
+      missing: submitted ? [] : ['personal', ...employeeFiles],
+      history: [{ action: 'create', actor_kind: 'manager', at, revision: 1 }],
+      formal_ready: false, employment_activated: false,
+    };
+  }
+  const onboardingCases = [
+    sampleOnboarding(1, allStores[0], '方采言', 'collecting'),
+    sampleOnboarding(2, allStores[1], '余芷言', 'hr_review'),
+    sampleOnboarding(3, allStores[2], '岑詠澄', 'paper_sign'),
+    sampleOnboarding(4, allStores[0], '周晞妍', 'paper_sign'),
+    sampleOnboarding(5, allStores[0], '許知朗', 'completed'),
+    sampleOnboarding(6, allStores[0], '何映晴', 'hr_review'),
+    sampleOnboarding(7, allStores[0], '梁凱曈', 'hr_final'),
+  ];
+  function onboardingCase(record, audience = role) {
+    let actions = [];
+    if (audience === 'store_manager' && record.stage === 'collecting') actions = ['intake', 'edit', 'issue_link', 'revoke_link', 'upload', 'remove_file', 'submit_review'];
+    if (audience === 'store_manager' && record.stage === 'paper_sign') actions = ['upload', 'submit_paper'];
+    if (audience === 'hr' && record.stage === 'hr_review') actions = ['initial_review', 'return'];
+    if (audience === 'hr' && record.stage === 'hr_final') actions = ['final_review'];
+    if (audience === 'employee' && record.stage === 'collecting') actions = ['personal'];
+    if (audience === 'store_manager') {
+      const personal = record.personal ? { name: record.personal.name } : undefined;
+      const attachments = record.attachments.map(({ data, ...file }) => file);
+      return { ...record, personal, attachments, actions, can_download: false };
+    }
+    if (['hr', 'employee'].includes(audience)) return { ...record, actions, can_download: audience === 'hr' };
+    const { terms, intake, personal, attachments, ...progress } = record;
+    return { ...progress, name: record.store_name, actions: [] };
+  }
+
+  function onboardingSampleImage(name, mime = 'image/png') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 480;
+    canvas.height = 620;
+    const page = canvas.getContext('2d');
+    page.fillStyle = '#fff9f1';
+    page.fillRect(0, 0, 480, 620);
+    page.fillStyle = '#693149';
+    page.font = 'bold 24px sans-serif';
+    page.fillText('Webite HR · 展示樣張', 38, 66);
+    page.fillStyle = '#38242b';
+    page.font = '20px sans-serif';
+    page.fillText(name.replace(/\.png$/, ''), 38, 126, 404);
+    page.fillText('本文件使用虛構資料', 38, 170);
+    return canvas.toDataURL(mime).split(',')[1];
+  }
+
+  function saveOnboarding(path, scope, body, bearer) {
+    const employee = path.startsWith('employee-');
+    const record = onboardingCases.find(row => row.case_id === scope.case_id);
+    if (employee) {
+      const invite = onboardingInvites.get(scope.case_id);
+      if (!record || !invite || bearer !== invite.token || invite.expires <= Date.now()) return null;
+    } else if (!canView('onboarding') || (record && !matchStore(record.store_id, {}))) return null;
+    const audience = employee ? 'employee' : role;
+    const draftKey = `${audience}/${scope.case_id || 'create'}`;
+    if (path.endsWith('draft-read')) return { content: onboardingDrafts.get(draftKey) || null };
+    if (path.endsWith('draft-save')) {
+      onboardingDrafts.set(draftKey, scope.content);
+      return { saved: true };
+    }
+    if (path.endsWith('draft-delete')) {
+      onboardingDrafts.delete(draftKey);
+      return { saved: true };
+    }
+    if (path === 'read') return { cases: onboardingCases.filter(row => matchStore(row.store_id, {})).map(row => onboardingCase(row)) };
+    if (path === 'employee-read') return { case: onboardingCase(record, audience) };
+    if (path === 'attachment' || path === 'document-preview') {
+      const file = record?.attachments.find(item => item.id === scope.document_id);
+      const allowed = audience === 'hr' || audience === 'store_manager' && file?.kind === 'signed_contract';
+      if (!file || !allowed) return null;
+      if (path === 'document-preview') {
+        const mime = 'image/jpeg';
+        return { preview: { available: true, mime, data: onboardingSampleImage(file.name, mime) } };
+      }
+      return { document: { ...file, data: file.data || onboardingSampleImage(file.name) } };
+    }
+    if (path === 'create') {
+      const store = stores.find(item => item.store_id === scope.store_id);
+      if (role !== 'store_manager' || record || !store || scope.company_id !== company.company_id || !body.idempotency_key || body.expected_revision !== 0) return null;
+      const { intake, ...terms } = scope.content;
+      const next = { ...sampleOnboarding(1, store, terms.name, 'collecting'), ...terms, terms, intake, case_id: scope.case_id };
+      onboardingCases.unshift(next);
+      return { case: onboardingCase(next) };
+    }
+    if (!record || path !== (employee ? 'employee-command' : 'command') || !body.idempotency_key
+        || body.expected_revision !== record.record_revision || !onboardingCase(record, audience).actions.includes(scope.action)) return null;
+    const { action, content } = scope;
+    if (action === 'submit_review' && (record.missing.length || !content.intake?.original_checked)) return null;
+    if (action === 'issue_link') {
+      const expires = Date.now() + 60 * 60 * 1000;
+      onboardingInvites.set(record.case_id, { token: content.token, expires });
+      record.link_expires_at = new Date(expires).toISOString();
+    }
+    if (['revoke_link', 'submit_review'].includes(action)) {
+      onboardingInvites.delete(record.case_id);
+      record.link_expires_at = undefined;
+    }
+    if (action === 'edit') Object.assign(record, content, { terms: content, personal_submitted: false });
+    if (action === 'personal') Object.assign(record, { personal: content, personal_submitted: true });
+    if (action === 'intake' || content.intake) record.intake = content.intake || content;
+    if (action === 'upload') {
+      for (const file of content.files || []) {
+        record.attachments.push({ ...file, id: crypto.randomUUID(), size: Math.ceil((file.data?.length || 0) * .75) });
+      }
+      if (record.stage === 'paper_sign') {
+        record.signed_pages = record.issued.pages;
+        record.return_pages = [1];
+      }
+    }
+    if (action === 'remove_file') record.attachments = record.attachments.filter(file => file.id !== content.document_id);
+    if (action === 'return') Object.assign(record, { stage: 'collecting', return_note: content.note, return_fields: content.fields });
+    const progress = { submit_review: 'hr_review', initial_review: 'preparing', submit_paper: 'hr_final', final_review: content.accepted ? 'training' : 'paper_sign' };
+    if (progress[action]) record.stage = progress[action];
+    record.missing = record.stage === 'collecting' ? [
+      ...(record.personal_submitted ? [] : ['personal']),
+      ...employeeFiles.filter(kind => !record.attachments.some(file => file.kind === kind)),
+    ] : [];
+    record.record_revision++;
+    record.history.push({ action, actor_kind: audience === 'store_manager' ? 'manager' : audience, at, revision: record.record_revision });
+    return { case: onboardingCase(record, audience) };
+  }
   const departureCase = {
     case_id: 'DEMO-OFF-1', company_id: company.company_id, store_id: allStores[0].store_id,
     name: '陳樂棠', employee_no: 'DEMO-104', state: 'submitted', termination_on: null, files_complete: false,
@@ -444,7 +585,13 @@
 
   const readers = {
     'local-ui/context': [null, () => context],
-    'workspace/company-management/catalog': [null, () => ({ values: {} })],
+    'workspace/company-management/catalog': [null, () => ({
+      values: {
+        positions: ['侍應', '廚務助理', '樓面主任'], store_positions: ['侍應', '廚務助理', '樓面主任'],
+        salary_hints: pairs.map(pair => ({ ...pair, position: '侍應', pay_basis: 'monthly', salary: '18000.00' })),
+        payment_reasons: [], report_period: 'month', report_chart: 'trend',
+      },
+    })],
     'workspace/homepage/read': [null, home],
     'workspace/homepage/search': [null, search],
     'company-management/organization': ['organization-chart', () => ({
@@ -463,7 +610,6 @@
     'workspace/payroll-batches/attendance_details': ['attendance-review', attendance],
     'workspace/payroll-batches/store_context': ['monthly-attendance', storeAttendance],
     'workspace/store-costs/read': ['costs', costs],
-    'workspace/onboarding-flow/read': ['onboarding', () => ({ cases: onboardingCases.filter(row => storeIds.includes(row.store_id)) })],
     'workspace/offboarding/read': ['personnel', () => ({
       cases: [], employees: [], scope_issue: null, progress_only: true, progress_cases: [departureCase],
     })],
@@ -477,15 +623,24 @@
   localStorage.setItem('webite.preview.login-service', 'company');
   window.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href);
-    if (url.origin !== location.origin || !url.pathname.startsWith(directory)) {
+    const employeePath = '/api/v1/onboarding-flow/employee-';
+    const isEmployee = url.pathname.startsWith(employeePath);
+    if (url.origin !== location.origin || !isEmployee && !url.pathname.startsWith(directory)) {
       return Response.json({ error: { code: 'RESOURCE_UNAVAILABLE' } }, { status: 404 });
     }
-    const path = url.pathname.slice(directory.length);
+    const path = isEmployee ? url.pathname.slice('/api/v1/'.length) : url.pathname.slice(directory.length);
     const body = init.body ? JSON.parse(init.body) : {};
     if (path === 'logout') return Response.json({ data: {} });
     const [section, read] = Object.hasOwn(readers, path) ? readers[path] : [];
-    const data = role === 'hr' && path === 'workspace/payroll-batches/attendance_pass' && init.method === 'POST' && body.idempotency_key
-      ? confirmAttendance(body.payload || {}) : read && (!section || canView(section)) ? read(body.payload || {}) : null;
+    const scope = body.payload || {};
+    const onboardingPath = path.match(/^(?:workspace\/)?onboarding-flow\/(.+)$/)?.[1];
+    let data = null;
+    if (onboardingPath) {
+      const bearer = new Headers(init.headers).get('Authorization')?.replace(/^Bearer /, '');
+      data = saveOnboarding(onboardingPath, scope, body, bearer);
+    } else if (role === 'hr' && path === 'workspace/payroll-batches/attendance_pass' && init.method === 'POST' && body.idempotency_key) {
+      data = confirmAttendance(scope);
+    } else if (read && (!section || canView(section))) data = read(scope);
     if (!data) {
       return Response.json({ error: { code: 'RESOURCE_UNAVAILABLE' } }, { status: 422 });
     }
@@ -495,7 +650,7 @@
       'compensation-drafts': 'private_roster_compensation_drafts',
       'cashier-settlements': 'private_roster_cashier_settlement',
       offboarding: 'local_offboarding_workflow',
-    }[domain] || (path.startsWith('workspace/') ? 'local_synthetic_only' : 'local_company_directory');
+    }[domain] || (path.startsWith('workspace/') || isEmployee ? 'local_synthetic_only' : 'local_company_directory');
     return Response.json({ data, meta: { environment, production_ready: false } });
   };
 })();
