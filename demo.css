@@ -288,6 +288,37 @@ html[data-webite-demo] #app [data-page="cashier"] .cashier-workspace {
 html[data-webite-demo] #app [data-page="cashier"] .cashier-workspace { padding-block: 0; }
 html[data-webite-demo] #app [data-page="cashier"] .payment-summary b { color: var(--shop-ink); }
 
+html[data-webite-demo] #app .offboarding .facts .date-input {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+html[data-webite-demo] #app .offboarding .facts :is(.store-trigger, .b-date-trigger) {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding-inline: 12px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+html[data-webite-demo] #app .offboarding .departure-footer .next-action {
+  flex-flow: row nowrap;
+  gap: 12px;
+}
+
+html[data-webite-demo] #app .offboarding .departure-footer .next-action strong { text-align: left; }
+html[data-webite-demo] #app .offboarding .departure-footer .next-action button {
+  flex: none;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 12px;
+}
+
 @media (min-width: 721px) {
   html[data-webite-demo] #app .c1-workspace.settings-appearance .workspace > main {
     max-width: 1560px;
