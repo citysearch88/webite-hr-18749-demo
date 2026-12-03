@@ -120,6 +120,7 @@
       company_ids: [company.company_id], store_ids: storeIds,
     }],
     companies: [company], stores, scope_pairs: pairs, identity_candidates: [],
+    can_file_office: hr,
     can_manage_roster_fields: hr,
     onboarding_flow_enabled: canView('onboarding'),
     onboarding_scope_pairs: canView('onboarding') ? pairs.map(pair => ({
@@ -221,21 +222,190 @@
     0: '在職狀態', 4: '工號', 5: '中文姓名', 10: '門店', 11: '職位',
     12: '入職日期', 13: '轉正日期', 24: '聘用類別', 25: '僱主', 29: '合約類型',
   };
-  function roster({ entry_id }) {
-    const entries = people.filter(person => matchScope(person, {}) && (!entry_id || entry_id === person.record)).map(person => {
-      const cells = Array(65).fill('');
-      Object.assign(cells, {
-        0: '在職', 4: person.id, 5: person.name, 10: person.store.display_name, 11: person.position,
-        12: '2026-04-13', 13: '2026-07-13', 24: '全職', 25: company.legal_name_zh, 29: '長期合約',
-      });
-      return { entry_id: person.record, cells, archived: false, profile_columns: Object.keys(rosterColumns).map(Number) };
+  function rosterEntry(id, name, store, position, date = '2026-04-13', entryId = crypto.randomUUID()) {
+    const cells = Array(65).fill('');
+    Object.assign(cells, {
+      0: '在職', 4: id, 5: name, 10: store.display_name, 11: position,
+      12: date, 13: '2026-07-13', 24: '全職', 25: company.legal_name_zh, 29: '長期合約',
     });
+    return { entry_id: entryId, cells, archived: false, roster_values: { assignment: '' },
+      profile_columns: Object.keys(rosterColumns).map(Number) };
+  }
+  const companyRosterRows = people.filter(person => matchScope(person, {})).map(person =>
+    rosterEntry(person.id, person.name, person.store, person.position, undefined, person.record));
+  const acceptanceRosterRows = [
+    rosterEntry('DEMO-901', '蘇映晴', allStores[0], '侍應'),
+    rosterEntry('DEMO-902', '魏子朗', allStores[0], '值班主管'),
+  ].map(row => ({ ...row, sample_profile: true }));
+  const incomingRosterRows = [
+    rosterEntry('DEMO-201', '夏清禾', allStores[0], '侍應'),
+    rosterEntry('DEMO-202', '沈曉嵐', allStores[1], '廚務助理'),
+  ];
+  const rosterRows = dataset => dataset === 'acceptance' ? acceptanceRosterRows : companyRosterRows;
+  let rosterRevision = 1;
+  const rosterReceipts = new Map();
+
+  function roster({ entry_id, dataset }) {
+    const entries = rosterRows(dataset).filter(row => !entry_id || row.entry_id === entry_id);
     return {
       entries, headers: Array.from({ length: 65 }, (_, index) => rosterColumns[index] || ''),
       visible_columns: Object.keys(rosterColumns).map(Number), renewal_reminders: [], followups: [],
-      record_revision: 1, can_manage: false, can_export: false, full_roster_read: true,
-      scope_map: Object.fromEntries(pairs.map(pair => [pair.store_name, pair])),
+      record_revision: rosterRevision, can_manage: false, can_maintain: hr, can_export: hr, full_roster_read: true,
+      roster_layout: directoryFields.layout, fields_revision: directoryFields.revision,
+      export_entry_ids: hr ? entries.map(row => row.entry_id) : [],
+      scope_map: Object.fromEntries(entries.map(row => [row.entry_id, pairs.find(pair => pair.store_name === row.cells[10])])),
     };
+  }
+
+  function rosterWorkbook(entries) {
+    const spreadsheet = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const relationship = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const packageRelationship = 'http://schemas.openxmlformats.org/package/2006/relationships';
+    const contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
+    const fields = [
+      ['員工工號', 4], ['姓名', 5], ['門店／部門', 10], ['職位', 11], ['職位類型', 24],
+      ['入職日期', 12], ['派駐類型', 'assignment'], ['任職狀態', 0],
+    ];
+    const escape = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    const values = [fields.map(([label]) => label), ...entries.map(row =>
+      fields.map(([, key]) => typeof key === 'number' ? row.cells[key] : row.roster_values[key]))];
+    const rows = values.map((row, index) => '<row r="' + (index + 1) + '">' + row.map((value, column) =>
+      '<c r="' + String.fromCharCode(65 + column) + (index + 1) + '" t="inlineStr"><is><t xml:space="preserve">'
+      + escape(value) + '</t></is></c>').join('') + '</row>').join('');
+    const parts = {
+      '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        + '<Default Extension="xml" ContentType="application/xml"/>'
+        + '<Override PartName="/xl/workbook.xml" ContentType="' + contentType + '.sheet.main+xml"/>'
+        + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="' + contentType + '.worksheet+xml"/></Types>',
+      '_rels/.rels': '<Relationships xmlns="' + packageRelationship + '"><Relationship Id="rId1" Type="'
+        + relationship + '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+      'xl/workbook.xml': '<workbook xmlns="' + spreadsheet + '" xmlns:r="' + relationship
+        + '"><sheets><sheet name="示範花名冊" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels': '<Relationships xmlns="' + packageRelationship + '"><Relationship Id="rId1" Type="'
+        + relationship + '/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/worksheets/sheet1.xml': '<worksheet xmlns="' + spreadsheet + '"><sheetData>' + rows + '</sheetData></worksheet>',
+    };
+    const encoder = new TextEncoder();
+    const chunks = [], directory = [];
+    let offset = 0, directorySize = 0;
+    // XLSX is a ZIP archive. Small demo sheets use stored entries, so the browser needs no compression dependency.
+    for (const [path, xml] of Object.entries(parts)) {
+      const name = encoder.encode(path), bytes = encoder.encode(xml);
+      let crc = 0xffffffff;
+      for (const byte of bytes) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+      crc = (crc ^ 0xffffffff) >>> 0;
+      const local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0, 0x04034b50, true);
+      local.setUint16(4, 20, true);
+      local.setUint16(12, 0x0021, true);
+      local.setUint32(14, crc, true);
+      local.setUint32(18, bytes.length, true);
+      local.setUint32(22, bytes.length, true);
+      local.setUint16(26, name.length, true);
+      const entry = new DataView(new ArrayBuffer(46));
+      entry.setUint32(0, 0x02014b50, true);
+      entry.setUint16(4, 20, true);
+      entry.setUint16(6, 20, true);
+      entry.setUint16(14, 0x0021, true);
+      entry.setUint32(16, crc, true);
+      entry.setUint32(20, bytes.length, true);
+      entry.setUint32(24, bytes.length, true);
+      entry.setUint16(28, name.length, true);
+      entry.setUint32(42, offset, true);
+      chunks.push(new Uint8Array(local.buffer), name, bytes);
+      directory.push(new Uint8Array(entry.buffer), name);
+      offset += local.byteLength + name.length + bytes.length;
+      directorySize += entry.byteLength + name.length;
+    }
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, directory.length / 2, true);
+    end.setUint16(10, directory.length / 2, true);
+    end.setUint32(12, directorySize, true);
+    end.setUint32(16, offset, true);
+    return btoa([...chunks, ...directory, new Uint8Array(end.buffer)]
+      .map(bytes => Array.from(bytes, byte => String.fromCharCode(byte)).join('')).join(''));
+  }
+
+  function rosterTransfer(operation, scope, body) {
+    if (!hr) return null;
+    const rows = rosterRows(scope.dataset);
+    if (operation === 'lookup') {
+      const receipt = rosterReceipts.get(scope.command_key);
+      return { lookup_state: receipt ? 'found' : 'absent', receipt };
+    }
+    if (operation === 'export' && body.expected_revision === rosterRevision) {
+      const selected = (scope.entry_ids || []).flatMap(id => rows.filter(row => row.entry_id === id));
+      if (selected.length) return { file_base64: rosterWorkbook(selected), filename: '示範花名冊.xlsx' };
+    }
+    const preview = incomingRosterRows.map(({ cells }, index) => {
+      const exists = rows.some(row => row.cells[4] === cells[4]);
+      return { line: index + 2, employee_no: cells[4], name: cells[5], state: exists ? 'same' : 'add', fields: [], issue: '' };
+    });
+    if (operation === 'preview_import' && scope.file_base64 === 'demo-roster') {
+      return { source_hash: attendanceSourceHash, record_revision: rosterRevision, rows: preview };
+    }
+    if (operation === 'import' && body.idempotency_key && scope.file_base64 === 'demo-roster'
+      && scope.source_hash === attendanceSourceHash) {
+      if (rosterReceipts.has(body.idempotency_key)) return rosterReceipts.get(body.idempotency_key);
+      if (body.expected_revision !== rosterRevision) return null;
+      const selected = preview.filter(row => row.state === 'add' && scope.lines.includes(row.line));
+      for (const row of selected) {
+        rows.push({ ...structuredClone(incomingRosterRows[row.line - 2]), sample_profile: scope.dataset === 'acceptance' });
+      }
+      rosterRevision++;
+      const receipt = { imported: selected.length };
+      rosterReceipts.set(body.idempotency_key, receipt);
+      return receipt;
+    }
+    const row = rows.find(row => row.entry_id === scope.entry_id);
+    if (!row) return null;
+    if (operation === 'edit_profile') {
+      return { ...row, ...roster(scope), source_fields: {}, source_groups: {}, positions: positionSet };
+    }
+    if (operation === 'update_profile' && body.idempotency_key) {
+      if (rosterReceipts.has(body.idempotency_key)) return rosterReceipts.get(body.idempotency_key);
+      if (body.expected_revision !== rosterRevision) return null;
+      Object.assign(row.cells, scope.changes);
+      Object.assign(row.roster_values, scope.roster_values);
+      const receipt = { record_revision: ++rosterRevision };
+      rosterReceipts.set(body.idempotency_key, receipt);
+      return receipt;
+    }
+    return null;
+  }
+
+  function officeContext() {
+    return {
+      registration_pairs: [{
+        company: company.company_id, company_label: company.legal_name_zh,
+        store: allStores[0].store_id, store_label: '辦公室',
+        positions: positionRecords.map(row => ({ id: row.id, label: row.name, revision: 1 })),
+      }],
+      genders: ['Female', 'Male', 'Other'], scope_pairs: [], import_columns: [], import_sheet: '辦公室人員',
+    };
+  }
+
+  function createOfficeEmployee(scope, body) {
+    if (!hr || scope.company !== company.company_id || !body.idempotency_key) return null;
+    if (rosterReceipts.has(body.idempotency_key)) return rosterReceipts.get(body.idempotency_key);
+    const { name, employee_no, position, start_date, evidence_documents } = scope.content;
+    const roleName = positionRecords.find(row => row.id === position)?.name;
+    const rows = rosterRows(scope.dataset);
+    if (!roleName || rows.some(row => row.cells[4] === employee_no)) return null;
+    const row = rosterEntry(employee_no, name, allStores[0], roleName, start_date);
+    row.sample_profile = scope.dataset === 'acceptance';
+    rows.push(row);
+    rosterRevision++;
+    const receipt = { acceptance: row.sample_profile, created: 1, record_ids: [row.entry_id] };
+    const result = { receipt, records: [{ record_id: row.entry_id, registration: { name, employee_no, filing_mode: 'attachments' },
+      evidence_documents: evidence_documents.map((file, index) => ({ id: index, name: file.name })) }] };
+    rosterReceipts.set(body.idempotency_key, result);
+    return result;
   }
 
   function punches({ day, start, end, startResult, endResult, label, status, noPunches }) {
@@ -1023,7 +1193,7 @@
   };
   const businessSettings = { values: settingContent, record_revision: 2 };
   const directoryFields = { revision: 1, headers: Array.from({ length: 65 }, (_, index) => rosterColumns[index] || ''),
-    layout: { columns: [], details: [], custom: [] }, history: [] };
+    layout: { columns: ['11', '24', '12', 'assignment'].map(key => ({ key, visible: true })), details: [], custom: [] }, history: [] };
   const templates = Object.fromEntries(['full_time', 'part_time'].map((kind, index) => [kind, {
     record_revision: 1, builtin: { filename: index ? '示範兼職合約.docx' : '示範全職合約.docx', template_hash: attendanceSourceHash },
     values: null,
@@ -1136,6 +1306,9 @@
       return directoryFields;
     }],
     'roster-management/read': ['roster', roster],
+    'company-office/context': ['roster', () => hr ? officeContext() : null],
+    'company-office/create': ['roster', createOfficeEmployee],
+    'company-office/lookup': ['roster', scope => hr ? rosterReceipts.get(scope.key) || { lookup_state: 'absent' } : null],
     'workspace/roster-management/read': ['roster', roster],
     'workspace/roster-management/blacklist-read': ['blacklist', blacklist],
     'workspace/roster-management/blacklist-review': ['blacklist', editRestriction],
@@ -1154,6 +1327,7 @@
   };
 
   const workflows = {
+    'roster-management': ['roster', rosterTransfer],
     'workspace/offboarding': ['personnel', departureCommand],
     'workspace/renewal-tasks': ['renewals', renewals],
     'mpf-followups': ['mpf-followups', mpf],
@@ -1189,8 +1363,8 @@
       data = confirmAttendance(scope);
     } else if (route === 'workspace/payroll-batches' && ['store_confirm', 'store_resolve_days'].includes(operation)) {
       data = storeAttendanceCommand(operation, scope, body);
-    } else if (workflow && canView(workflowSection)) data = await workflow(operation, scope, body);
-    else if (read && (!section || canView(section))) data = await read(scope, body);
+    } else if (read && (!section || canView(section))) data = await read(scope, body);
+    else if (workflow && canView(workflowSection)) data = await workflow(operation, scope, body);
     if (!data) {
       return Response.json({ error: { code: 'RESOURCE_UNAVAILABLE' } }, { status: 422 });
     }
