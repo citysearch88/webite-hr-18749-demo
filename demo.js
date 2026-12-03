@@ -673,34 +673,49 @@
       const dayCount = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
       return { date: date.toISOString().slice(0, 10), share: 1 / dayCount };
     });
-    const scale = portions.reduce((total, day) => total + day.share, 0);
-    const totals = storeTotals(staff);
-    const line = ({ store_name, salary, employer, total, people }) => ({
-      store_name, company_name: company.legal_name_zh, people, matched_count: people,
-      salary: amount(salary * scale), employer_mpf: amount(employer * scale),
-      total: amount(total * scale), state: 'calculated', missing_count: 0,
-    });
-    const total = totals.reduce((value, store) => value + store.total, 0);
-    const salary = totals.reduce((value, store) => value + store.salary, 0);
-    const daily = portions.map(({ date, share }) => ({
-      date, salary: amount(salary * share), employer_mpf: amount((total - salary) * share), total: amount(total * share),
+    const rows = portions.flatMap(({ date, share }) => staff.map(person => {
+      const fact = attendanceFacts(person, date);
+      const edit = storeDayEdits.get(confirmationKey(person, date));
+      const clock_in = edit?.adopted_start ?? fact.start;
+      const clock_out = edit?.adopted_end ?? fact.end;
+      const hours = edit?.normal_hours ?? (clock_in && clock_out ? fact.hours || '8' : fact.noPunches && fact.status !== '待補來源' ? '0' : null);
+      const salaryCents = hours == null ? null : Math.round(gross(person) * share * 100);
+      const mpfCents = hours == null ? null : Math.round(gross(person) * share * 5);
+      return { date, employee_no: person.id, name: person.name, store_name: person.store.display_name,
+        clock_in, clock_out, hours, salaryCents, mpfCents };
     }));
+    const totals = entries => {
+      const known = entries.filter(row => row.salaryCents != null);
+      const salary = known.reduce((sum, row) => sum + row.salaryCents, 0);
+      const mpf = known.reduce((sum, row) => sum + row.mpfCents, 0);
+      return known.length ? { salary: amount(salary / 100), employer_mpf: amount(mpf / 100), total: amount((salary + mpf) / 100) }
+        : { salary: null, employer_mpf: null, total: null };
+    };
+    const total = totals(rows).total;
+    const pending = new Set(rows.filter(row => row.salaryCents == null).map(row => row.employee_no));
+    const daily = portions.map(({ date }) => ({ date, ...totals(rows.filter(row => row.date === date)) }));
+    const costStores = stores.filter(store => matchStore(store.store_id, scope)).map(store => {
+      const people = staff.filter(person => person.store.store_id === store.store_id).length;
+      return { store_name: store.display_name, company_name: company.legal_name_zh, people, matched_count: people,
+        ...totals(rows.filter(row => row.store_name === store.display_name)), state: 'calculated', missing_count: 0 };
+    });
     return {
       scope_pairs: pairs, stores: [], daily: [], blockers: [], source_status: 'read',
       daily_cost: {
-        start, end, state: 'estimated', coverage_complete: true, known_total: amount(total * scale),
-        last_available_date: days ? through : null, read_at: at, pending_count: 0, calculated_people: staff.length,
-        basis: '示範薪資及僱主強積金估算', stores: totals.map(line), daily,
-        people_daily: role === 'hr' ? portions.flatMap(({ date, share }) => staff.map(person => ({
-          date, employee_no: person.id, name: person.name, store_name: person.store.display_name,
-          salary: amount(gross(person) * share), employer_mpf: amount(gross(person) * .05 * share),
-          total: amount(gross(person) * 1.05 * share), hours: '8', reason: '', basis: '示範考勤成本',
-        }))) : [],
+        start, end, state: 'estimated', coverage_complete: pending.size === 0, known_total: total,
+        last_available_date: daily.findLast(day => day.total != null)?.date ?? null, read_at: at,
+        pending_count: pending.size, calculated_people: staff.length,
+        basis: '示範薪資及僱主強積金估算', stores: costStores, daily,
+        people_daily: start === end && ['hr', 'executive', 'store_manager'].includes(role)
+          ? rows.map(row => {
+            const { salaryCents, mpfCents, ...view } = row;
+            return { ...view, ...totals([row]), reason: salaryCents == null ? '考勤待核' : '', basis: '示範考勤成本' };
+          }) : [],
       },
       historical_payroll: {
         state: 'calculated', period: (scope.as_of || today).slice(0, 7),
         projects: stores.map(store => store.display_name), can_choose_project: false,
-        matched_count: staff.length, pending_count: 0, total: amount(total * scale), stores: totals.map(line),
+        matched_count: staff.length, pending_count: 0, total, stores: costStores,
       },
     };
   }
