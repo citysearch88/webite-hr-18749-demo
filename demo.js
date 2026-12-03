@@ -591,10 +591,11 @@
         const zeroPunch = fact.label === '全天缺卡';
         const hours = fact.start && fact.end ? fact.hours || '8' : null;
         const edit = storeDayEdits.get(confirmationKey(person, fact.day));
+        const originalPunches = zeroPunch ? [] : punches(fact)[0].attendance_result_list;
         return {
           day: fact.day, source: '示範打卡紀錄', normal_hours: hours, reported_hours: hours,
           work_store_ids: crossStore && fact.day.endsWith('-01') ? [storeId, crossStore] : [storeId],
-          punches: zeroPunch ? [] : punches(fact)[0].attendance_result_list, source_hash: attendanceSourceHash,
+          punches: originalPunches, original_punches: originalPunches, source_hash: attendanceSourceHash,
           zero_punch: zeroPunch, review_hash: attendanceSourceHash, can_correct: true,
           auto_normal: !fact.issue && !fact.status, resolved: completeMonth || fact.status !== '待補來源',
           review_reason: zeroPunch ? '無打卡' : fact.status === '待補來源' ? fact.label + '，待補來源' : fact.reason || fact.label,
@@ -653,7 +654,8 @@
         const leave = leaveTypes.find(type => type.id === day.leave_id);
         storeDayEdits.set(confirmationKey(person, day.day), {
           resolved: day.result !== 'investigate', review_reason: day.reason,
-          ...(day.result ? { result: day.result, adopted_start: day.start, adopted_end: day.end, leave_id: leave?.id, leave_name: leave?.name } : {}),
+          adopted_start: day.start, adopted_end: day.end,
+          ...(day.result ? { result: day.result, leave_id: leave?.id, leave_name: leave?.name } : {}),
           ...(day.hours ? { normal_hours: day.hours, reported_hours: day.hours } : {}),
         });
       }
