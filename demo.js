@@ -572,6 +572,7 @@
 
   const storeConfirmations = new Map();
   const storeDayEdits = new Map();
+  const storeDayReceipts = new Map();
   const monthHandovers = new Map();
   const handoverReceipts = new Map();
   const leaveTypes = [{ id: 'annual', name: '年假', active: true }, { id: 'rest', name: '例假', active: true }];
@@ -597,24 +598,49 @@
   function storeAttendance(scope) {
     const period = scope.period || month;
     const completeMonth = period < month;
+    const earlier = new Date(month + '-01T00:00:00Z');
+    earlier.setUTCMonth(earlier.getUTCMonth() - 2);
+    const trainingMonth = earlier.toISOString().slice(0, 7);
     const rows = people.filter(person => matchScope(person, scope)).map(person => {
       const storeId = person.store.store_id;
       const crossStore = person.index === 0 ? allStores[1].store_id : null;
       const attendance = monthlyFacts(person, period).filter(fact => fact.day <= today).map(original => {
-        const fact = !completeMonth && person.index === 2 && original.day.endsWith('-01')
-          ? { ...original, ...attendanceExamples[2] } : original;
-        const zeroPunch = fact.label === '全天缺卡';
+        const exampleDay = original.day.slice(-2);
+        const special = period === trainingMonth && person.index === 0;
+        const fact = !completeMonth && person.index === 2 && exampleDay === '01'
+          ? { ...original, ...attendanceExamples[2] } : special && exampleDay === '28'
+          ? { ...original, start: '09:02' } : special && exampleDay === '27'
+          ? { ...original, end: '19:00' } : original;
+        const approvedLeave = ['已批假', '例假'].includes(fact.label);
+        const zeroPunch = fact.label === '全天缺卡' || approvedLeave;
         const hours = fact.start && fact.end ? fact.hours || '8' : null;
         const edit = storeDayEdits.get(confirmationKey(person, fact.day));
-        const originalPunches = zeroPunch ? [] : punches(fact)[0].attendance_result_list;
+        const originalPunches = zeroPunch || fact.label === '待同步' ? [] : punches(fact)[0].attendance_result_list.map(punch => ({
+          ...punch, plan_check_time: fact.day + (punch.check_type === 'OnDuty' ? ' 09:00:00' : ' 18:00:00'),
+        }));
+        const batchable = !completeMonth && person.index === 0 && exampleDay === '01';
+        const returned = special && exampleDay === '26';
+        const different = special && exampleDay === '28';
+        const overtime = special && exampleDay === '27';
+        const unsynced = fact.label === '待同步' && !completeMonth;
+        const closed = completeMonth && !overtime;
+        const adopted = different || returned ? [
+          { ...originalPunches[0], user_check_time: fact.day + ' 09:00:00' }, originalPunches[1],
+        ] : originalPunches;
         return {
-          day: fact.day, source: '示範打卡紀錄', normal_hours: hours, reported_hours: hours,
+          day: fact.day, source: unsynced ? null : '示範打卡紀錄', normal_hours: unsynced ? null : hours, reported_hours: unsynced ? null : hours,
           work_store_ids: crossStore && fact.day.endsWith('-01') ? [storeId, crossStore] : [storeId],
-          punches: originalPunches, original_punches: originalPunches, source_hash: attendanceSourceHash,
+          punches: adopted, original_punches: originalPunches, source_hash: attendanceSourceHash,
           zero_punch: zeroPunch, review_hash: attendanceSourceHash, can_correct: true,
-          auto_normal: !fact.issue && !fact.status, resolved: completeMonth || fact.status !== '待補來源',
+          anomalies: fact.issue ? [fact.label] : [],
+          reviewable: batchable, day_reviewed: different || (closed && !returned && exampleDay === '30'),
+          auto_normal: !fact.issue && !fact.status && !batchable && !returned && !different && !overtime,
+          resolved: (closed || approvedLeave || !fact.issue && !fact.status) && !batchable && !returned && !unsynced && !overtime,
+          can_confirm_overtime: overtime, source_difference: different,
           review_reason: zeroPunch ? '無打卡' : fact.status === '待補來源' ? fact.label + '，待補來源' : fact.reason || fact.label,
-          ...(zeroPunch && completeMonth ? { result: 'leave', leave_id: 'rest', leave_name: '例假' } : {}),
+          ...(zeroPunch && completeMonth || approvedLeave ? { result: 'leave', leave_id: 'rest', leave_name: fact.label === '已批假' ? '年假' : '例假' } : {}),
+          ...(different ? { latest_punches: originalPunches } : {}),
+          ...(returned ? { review_state: 'returned', review_revision: 1, return_reason: '請核實下班時間。', adopted_source_hash: attendanceSourceHash } : {}),
           ...edit,
         };
       });
@@ -649,12 +675,31 @@
   }
 
   function storeAttendanceCommand(operation, scope, body) {
-    if (!manager || !body.idempotency_key || !scope.period) return null;
+    if (!manager || !scope.period) return null;
     const person = people.find(row => row.record === scope.employee_ref && matchScope(row, scope));
     if (!person) return null;
+    const receiptKey = person.record + '/' + scope.store_id + '/' + scope.period + '/';
+    if (operation.startsWith('store_lookup') || operation === 'lookup_attendance_resubmit') {
+      return { receipt: storeDayReceipts.get(receiptKey + scope.command_key) || null };
+    }
+    if (!body.idempotency_key) return null;
+    const key = receiptKey + body.idempotency_key;
+    if (storeDayReceipts.has(key)) return { receipt: storeDayReceipts.get(key) };
     if (operation === 'store_confirm') {
       if (scope.source_hash !== attendanceSourceHash || !storeAttendance(scope).rows.find(row => row.employee_ref === person.record)?.can_confirm) return null;
       storeConfirmations.set(person.record + '/' + scope.period, { revision: 1, source_hash: scope.source_hash, confirmed_at: at });
+    } else if (operation === 'store_review_days' || operation === 'attendance_resubmit') {
+      const attendance = storeAttendance(scope).rows.find(row => row.employee_ref === person.record)?.attendance || [];
+      const days = scope.days || [];
+      const reviewed = operation === 'store_review_days';
+      if (!days.length || days.some(day => !attendance.some(row => row.day === day.day && (reviewed
+         ? row.reviewable && !row.day_reviewed && row.review_hash === day.source_hash
+         : row.review_state === 'returned' && row.review_revision === day.review_revision && row.adopted_source_hash === day.source_hash && day.reason)))) return null;
+      for (const day of days) {
+        const key = confirmationKey(person, day.day);
+        storeDayEdits.set(key, { ...storeDayEdits.get(key), day_reviewed: true, resolved: true,
+          ...(!reviewed ? { review_state: 'resubmitted', review_revision: day.review_revision + 1 } : {}) });
+      }
     } else {
       const days = scope.days || [];
       if (!days.length || days.some(row => !row.day.startsWith(scope.period + '-') || row.source_hash !== attendanceSourceHash || !row.reason)) return null;
@@ -667,15 +712,19 @@
       })) return null;
       for (const day of days) {
         const leave = leaveTypes.find(type => type.id === day.leave_id);
-        storeDayEdits.set(confirmationKey(person, day.day), {
-          resolved: day.result !== 'investigate', review_reason: day.reason,
+        const key = confirmationKey(person, day.day);
+        storeDayEdits.set(key, { ...storeDayEdits.get(key),
+          resolved: day.result !== 'investigate', day_reviewed: day.result !== 'investigate', review_reason: day.reason,
           adopted_start: day.start, adopted_end: day.end,
           ...(day.result ? { result: day.result, leave_id: leave?.id, leave_name: leave?.name } : {}),
           ...(day.hours ? { normal_hours: day.hours, reported_hours: day.hours } : {}),
+          ...(day.overtime ? { confirmed_overtime: day.overtime } : {}),
         });
       }
     }
-    return { saved: true };
+    const receipt = { saved: true };
+    storeDayReceipts.set(key, receipt);
+    return { receipt };
   }
 
   function costs(scope) {
@@ -1459,7 +1508,7 @@
       data = saveOnboarding(onboardingPath, scope, body, bearer);
     } else if (hr && path === 'workspace/payroll-batches/attendance_pass' && init.method === 'POST' && body.idempotency_key) {
       data = confirmAttendance(scope);
-    } else if (route === 'workspace/payroll-batches' && ['store_confirm', 'store_resolve_days'].includes(operation)) {
+    } else if (route === 'workspace/payroll-batches' && ['store_confirm', 'store_resolve_days', 'store_review_days', 'attendance_resubmit', 'store_lookup', 'store_lookup_days', 'store_lookup_resolve', 'lookup_attendance_resubmit'].includes(operation)) {
       data = storeAttendanceCommand(operation, scope, body);
     } else if (route === 'workspace/payroll-batches' && ['store_submit_month', 'attendance_complete_month'].includes(operation)) {
       data = storeHandoverCommand(operation, scope, body);
