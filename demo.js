@@ -255,6 +255,21 @@
 
   function roster({ entry_id, dataset }) {
     const entries = rosterRows(dataset).filter(row => !entry_id || row.entry_id === entry_id);
+    const [row] = entries;
+    if (entry_id && row) {
+      const person = people.find(person => person.record === row.entry_id);
+      // 樓面主任 is the eligible storefront position in the sample roster.
+      const managerCanReadPay = manager && person && matchScope(person, {})
+        && row.cells[0] === '在職' && row.cells[11] === '樓面主任';
+      if (hr || managerCanReadPay) {
+        entries[0] = { ...row, recorded_salary: person ? {
+          effective_on: row.cells[12], currency: 'HKD', basis: '月薪', base: amount(person.base),
+          performance: null, housing: null, position_allowance: null, computer: null,
+          other: gross(person) === person.base ? null : amount(gross(person) - person.base),
+          total: amount(gross(person)),
+        } : null };
+      }
+    }
     return {
       entries, headers: Array.from({ length: 65 }, (_, index) => rosterColumns[index] || ''),
       visible_columns: Object.keys(rosterColumns).map(Number), renewal_reminders: [], followups: [],
