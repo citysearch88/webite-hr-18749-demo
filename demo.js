@@ -128,6 +128,7 @@
       can_read_detail: ['store_manager', 'hr'].includes(role), can_read_progress: true,
     })) : [],
     settings_access: {
+      leave_type_company_ids: hr ? [company.company_id] : [],
       signing_company_ids: hr || administrator ? [company.company_id] : [],
       dingtalk_manage: hr, sensitive_access_manage: hr || administrator, business_settings_manage: hr || administrator,
       permissions_read: administrator, permissions_manage: administrator,
@@ -575,7 +576,51 @@
   const storeDayReceipts = new Map();
   const monthHandovers = new Map();
   const handoverReceipts = new Map();
-  const leaveTypes = [{ id: 'annual', name: '年假', active: true }, { id: 'rest', name: '例假', active: true }];
+  const leaveCatalogKey = 'webite.demo.leave-types';
+  const leaveCatalog = JSON.parse(sessionStorage.getItem(leaveCatalogKey) || 'null') || {
+    revision: 0, receipts: {},
+    items: [['annual', '年假'], ['sick', '病假'], ['birthday', '生日假'], ['makeup', '補假']].map(([id, name]) => ({
+      id, name, active: true, frequency: null, days: null, used: false, editable: true, can_delete: true,
+    })),
+  };
+  const leaveTypes = leaveCatalog.items;
+
+  function leaveSettings(operation, scope) {
+    if (!hr || scope.company !== company.company_id) return null;
+    if (operation === 'leave-types') {
+      return { company: scope.company, revision: leaveCatalog.revision, can_manage: true, items: leaveTypes };
+    }
+    if (operation === 'leave-type-lookup') {
+      return { company: scope.company, receipt: leaveCatalog.receipts[scope.idempotency_key] || null };
+    }
+    const requested = scope.request;
+    if (operation !== 'leave-type-change' || !requested?.idempotency_key) return null;
+    const { idempotency_key, id, action } = requested;
+    if (Object.hasOwn(leaveCatalog.receipts, idempotency_key)) return leaveCatalog.receipts[idempotency_key];
+    if (action !== 'reconcile') {
+      if (requested.expected_revision !== leaveCatalog.revision) return null;
+      const index = leaveTypes.findIndex(item => item.id === id);
+      const type = leaveTypes[index];
+      if (action === 'save') {
+        const { days, frequency } = requested;
+        const name = requested.name?.trim();
+        if (!name || !Number.isSafeInteger(days) || days < 1 || !['year', 'month', 'event'].includes(frequency)
+            || id && !type?.editable || leaveTypes.some(item => item.id !== id && item.name === name)) return null;
+        if (type) Object.assign(type, { name, days, frequency });
+        else leaveTypes.push({ id: idempotency_key, name, days, frequency, active: true, used: false, editable: true, can_delete: true });
+      } else {
+        if (!type?.editable) return null;
+        if (action === 'delete' && type.can_delete && !type.used) leaveTypes.splice(index, 1);
+        else if (action === 'activate' || action === 'deactivate') type.active = action === 'activate';
+        else return null;
+      }
+      leaveCatalog.revision++;
+    }
+    const receipt = { idempotency_key, committed: action !== 'reconcile', ...(action === 'reconcile' ? { closed_without_apply: true } : {}) };
+    leaveCatalog.receipts[idempotency_key] = receipt;
+    sessionStorage.setItem(leaveCatalogKey, JSON.stringify(leaveCatalog));
+    return receipt;
+  }
 
   function attendanceMonthHandover(scope, rows) {
     const { company_id, store_id, period } = scope;
@@ -653,7 +698,8 @@
         attendance, reason: '本店考勤來源',
       };
     });
-    return { rows, stores: allStores.map(store => ({ ...store, name: store.display_name })), leave_types: leaveTypes,
+    return { rows, stores: allStores.map(store => ({ ...store, name: store.display_name })),
+      leave_types: leaveTypes.filter(type => type.active).map(({ id, name, active }) => ({ id, name, active })),
       month_handover: attendanceMonthHandover({ ...scope, period }, rows) };
   }
 
@@ -712,6 +758,11 @@
       })) return null;
       for (const day of days) {
         const leave = leaveTypes.find(type => type.id === day.leave_id);
+        if (leave && !leave.used) {
+          leave.used = true;
+          leaveCatalog.revision++;
+          sessionStorage.setItem(leaveCatalogKey, JSON.stringify(leaveCatalog));
+        }
         const key = confirmationKey(person, day.day);
         storeDayEdits.set(key, { ...storeDayEdits.get(key),
           resolved: day.result !== 'investigate', day_reviewed: day.result !== 'investigate', review_reason: day.reason,
@@ -1512,6 +1563,8 @@
       data = storeAttendanceCommand(operation, scope, body);
     } else if (route === 'workspace/payroll-batches' && ['store_submit_month', 'attendance_complete_month'].includes(operation)) {
       data = storeHandoverCommand(operation, scope, body);
+    } else if (route === 'workspace/native-attendance') {
+      data = leaveSettings(operation, scope);
     } else if (read && (!section || canView(section))) data = await read(scope, body);
     else if (workflow && canView(workflowSection)) data = await workflow(operation, scope, body);
     if (!data) {
