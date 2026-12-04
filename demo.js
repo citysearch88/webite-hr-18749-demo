@@ -579,10 +579,27 @@
   const leaveCatalogKey = 'webite.demo.leave-types';
   const leaveCatalog = JSON.parse(sessionStorage.getItem(leaveCatalogKey) || 'null') || {
     revision: 0, receipts: {},
-    items: [['annual', '年假'], ['sick', '病假'], ['birthday', '生日假'], ['makeup', '補假']].map(([id, name]) => ({
-      id, name, active: true, frequency: null, days: null, used: false, editable: true, can_delete: true,
+    items: [['care', '關懷假', 1], ['activity', '活動假', 1], ['sick', '病假', null], ['makeup', '補假', null]].map(([id, name, days]) => ({
+      id, name, active: true, frequency: days ? 'event' : null, days, used: false, editable: true, can_delete: true,
     })),
   };
+  const coreLeaveTypes = [
+    { id: 'birthday', name: '生日假', kind: 'birthday_leave', frequency: 'year', days: 0.5, editable: true },
+    { id: 'statutory', name: '勞工假', kind: 'statutory_holiday', frequency: 'year', days: null, editable: true },
+    { id: 'annual', name: '年假', kind: 'annual_leave', frequency: 'year', days: null, basis: '依已核年假帳', editable: false },
+    { id: 'rest', name: '例假', kind: 'weekly_rest', frequency: null, days: null, basis: '依當日安排', editable: false },
+  ];
+  const resolvedCore = coreLeaveTypes.map(type => {
+    const saved = leaveCatalog.items.find(item => item.name === type.name || item.id === type.id);
+    const days = saved?.days ?? type.days;
+    return { active: true, used: false, ...saved, ...type, id: saved?.id ?? type.id, days, can_delete: false,
+      basis: type.kind === 'statutory_holiday' && days === null ? '按已核年度日數' : type.basis };
+  });
+  const coreIds = new Set(resolvedCore.map(type => type.id));
+  leaveCatalog.items = [
+    ...resolvedCore,
+    ...leaveCatalog.items.filter(type => !coreIds.has(type.id)),
+  ];
   const leaveTypes = leaveCatalog.items;
 
   function leaveSettings(operation, scope) {
@@ -604,9 +621,14 @@
       if (action === 'save') {
         const { days, frequency } = requested;
         const name = requested.name?.trim();
-        if (!name || !Number.isSafeInteger(days) || days < 1 || !['year', 'month', 'event'].includes(frequency)
+        const sourceDays = type?.kind === 'statutory_holiday' && days === null || type?.kind === 'birthday_leave' && days === 0.5;
+        if (!name || !(sourceDays || Number.isSafeInteger(days) && days >= 1) || !['year', 'month', 'event'].includes(frequency)
+            || type?.kind && (type.name !== name || type.frequency !== frequency)
             || id && !type?.editable || leaveTypes.some(item => item.id !== id && item.name === name)) return null;
-        if (type) Object.assign(type, { name, days, frequency });
+        if (type) {
+          Object.assign(type, { name, days, frequency });
+          if (type.kind === 'statutory_holiday') type.basis = days === null ? '按已核年度日數' : undefined;
+        }
         else leaveTypes.push({ id: idempotency_key, name, days, frequency, active: true, used: false, editable: true, can_delete: true });
       } else {
         if (!type?.editable) return null;
@@ -683,7 +705,9 @@
           resolved: (closed || approvedLeave || !fact.issue && !fact.status) && !batchable && !returned && !unsynced && !overtime,
           can_confirm_overtime: overtime, source_difference: different,
           review_reason: zeroPunch ? '無打卡' : fact.status === '待補來源' ? fact.label + '，待補來源' : fact.reason || fact.label,
-          ...(zeroPunch && completeMonth || approvedLeave ? { result: 'leave', leave_id: 'rest', leave_name: fact.label === '已批假' ? '年假' : '例假' } : {}),
+          ...(zeroPunch && completeMonth || approvedLeave ? { result: 'leave',
+            leave_id: resolvedCore.find(type => type.kind === (fact.label === '已批假' ? 'annual_leave' : 'weekly_rest')).id,
+            leave_name: fact.label === '已批假' ? '年假' : '例假' } : {}),
           ...(different ? { latest_punches: originalPunches } : {}),
           ...(returned ? { review_state: 'returned', review_revision: 1, return_reason: '請核實下班時間。', adopted_source_hash: attendanceSourceHash } : {}),
           ...edit,
@@ -767,7 +791,8 @@
         storeDayEdits.set(key, { ...storeDayEdits.get(key),
           resolved: day.result !== 'investigate', day_reviewed: day.result !== 'investigate', review_reason: day.reason,
           adopted_start: day.start, adopted_end: day.end,
-          ...(day.result ? { result: day.result, leave_id: leave?.id, leave_name: leave?.name } : {}),
+          ...(day.result ? { result: day.result, leave_id: leave?.id, leave_name: leave?.name,
+            leave_basis: leave?.kind ? { label: leave.basis || (leave.kind === 'birthday_leave' ? '生日假日數設定' : '依 HR 設定年度日數') } : undefined } : {}),
           ...(day.hours ? { normal_hours: day.hours, reported_hours: day.hours } : {}),
           ...(day.overtime ? { confirmed_overtime: day.overtime } : {}),
         });
