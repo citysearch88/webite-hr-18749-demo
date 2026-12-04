@@ -127,8 +127,13 @@
     }
     rule.template_id=id;
   }
-  const workRule=(store,kind,day)=>workHourRules.filter(r=>r.store_id===store&&r.kind===kind&&r.effective_on<=day)
-    .sort((left,right)=>right.effective_on.localeCompare(left.effective_on))[0];
+  const workRule=(store,kind,day)=>{
+    const version=workHourRules.filter(row=>row.store_id===store&&row.kind===kind&&row.effective_on<=day&&row.stops_on!==row.effective_on)
+      .sort((left,right)=>right.effective_on.localeCompare(left.effective_on))[0];
+    if (!version || version.stops_on && day>=version.stops_on) return undefined;
+    const {stops_on,...applied}=version;
+    return applied;
+  };
   const previousMonth = new Date(Date.parse(month + '-01T00:00:00Z') - 86400000).toISOString().slice(0, 7);
   const signingExamples = Array.from({length:32}, (_, index) => {
     const count = index + 5;
@@ -1690,23 +1695,36 @@
     'workspace/company-management/settings_read': ['settings-center', () => hr || administrator ? businessSettings : null],
     'workspace/company-management/settings_save': ['settings-center', (scope, body) => {
       if (!hr || !body.idempotency_key || body.expected_revision !== businessSettings.record_revision) return null;
-      if (scope.values.work_lines) {
-        const lines = scope.values.work_lines;
+      const {work_hour_removal:removal,...values}=scope.values;
+      if (removal) {
+        const template=workHourTemplates.find(item=>item.id===removal.template_id);
+        if (!template || !storeIds.includes(removal.store_id)) return null;
+        const current=workRule(removal.store_id,template.kind,today);
+        const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+        values.work_hour_rules=workHourRules.map(row=>row.store_id===removal.store_id
+          && row.template_id===template.id && !row.stops_on
+          && (row.effective_on===current?.effective_on || row.effective_on>today)
+          ? {...row,stops_on:row.effective_on>today?row.effective_on:tomorrow} : row);
+        if (values.work_hour_rules.every((row,index)=>row===workHourRules[index])) return null;
+        delete values.work_hour_templates;
+      }
+      if (values.work_lines) {
+        const lines = values.work_lines;
         const names = new Map(lines.map(line => [line.id, line.name]));
         if (names.size !== lines.length || new Set(lines.map(line => line.name.toLowerCase())).size !== lines.length
           || workLineState.lines.some(line => names.get(line.id) !== line.name)) return null;
         workLineState.lines = lines;
         saveWorkLineState();
       }
-      if (scope.values.work_hour_templates) {
-        workHourTemplates.splice(0,workHourTemplates.length,...scope.values.work_hour_templates);
+      if (values.work_hour_templates) {
+        workHourTemplates.splice(0,workHourTemplates.length,...values.work_hour_templates);
         sessionStorage.setItem(templateKey,JSON.stringify(workHourTemplates));
       }
-      if (scope.values.work_hour_rules) {
-        workHourRules.splice(0,workHourRules.length,...scope.values.work_hour_rules);
+      if (values.work_hour_rules) {
+        workHourRules.splice(0,workHourRules.length,...values.work_hour_rules);
         sessionStorage.setItem(ruleKey,JSON.stringify(workHourRules));
       }
-      Object.assign(settingContent, scope.values,{work_hour_rules:workHourRules,work_hour_templates:workHourTemplates});
+      Object.assign(settingContent, values,{work_hour_rules:workHourRules,work_hour_templates:workHourTemplates});
       businessSettings.record_revision++;
       return businessSettings;
     }],
