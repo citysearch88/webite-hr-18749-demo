@@ -108,7 +108,17 @@
   }).format(new Date());
   const month = today.slice(0, 7);
   const at = `${today}T09:30:00+08:00`;
-  const confirmedDays = new Set();
+  const hrReviewsKey = 'webite-demo.hr-attendance.' + company.company_id;
+  const hrReviews = new Map(JSON.parse(sessionStorage.getItem(hrReviewsKey) || '[]'));
+  const ruleKey = 'webite-demo.work-hour-rules';
+  const workHourRules = JSON.parse(sessionStorage.getItem(ruleKey) || '[]');
+  const previousMonth = new Date(Date.parse(month + '-01T00:00:00Z') - 86400000).toISOString().slice(0, 7);
+  const signingExamples = Array.from({length:32}, (_, index) => {
+    const count = index + 5;
+    const suffix = String(count).padStart(2, '0');
+    return { name: '示範員工 ' + suffix, id: 'EX' + suffix, record: 'test-signing-' + suffix,
+      store: allStores[0], index: 30 + index, signingOnly: true };
+  });
   const attendanceSourceHash = 'a'.repeat(64);
   const amount = value => value.toFixed(2);
   const gross = person => person.base + (person.index === 0 ? 480 : 0);
@@ -514,7 +524,7 @@
   }
 
   const confirmationKey = (person, day) => `${person.record}/${day}`;
-  const pendingReview = (person, fact) => Boolean(fact.issue && !fact.status && !confirmedDays.has(confirmationKey(person, fact.day)));
+  const pendingReview = (person, fact) => Boolean(fact.issue && !fact.status && (!hrReviews.has(confirmationKey(person, fact.day)) || hrReviews.get(confirmationKey(person, fact.day)).state !== 'passed'));
 
   function attendanceDays(start, end, available = today) {
     const through = end < available ? end : available;
@@ -554,10 +564,15 @@
         ] },
         attendance_statistics: { anomaly_count: anomalies, software_changes: edits, dingtalk_admin_changes: 0, manual_total: edits },
         attendance_sources: {}, attendance_latest_source: facts.flatMap(punches),
+        attendance_preview: reviewed.map(fact=>({day:fact.day,metrics:{
+          work_hours:{numeric:fact.hours || '8'},late:{numeric:fact.startResult?.includes('Late')?'1':'0'},
+          early:{numeric:fact.endResult==='Early'?'1':'0'},
+        }})),
         attendance_hr_reviews: reviewed.map(fact => ({
-          day: fact.day, report_store_id: store, revision: confirmedDays.has(confirmationKey(person, fact.day)) ? 2 : 1,
+          day: fact.day, report_store_id: store, revision: 1,
           state: pendingReview(person, fact) ? 'pending' : 'passed',
           reason: fact.reason || '正常打卡，自動通過。', actor_ref: fact.issue ? '示範店長' : '自動核對', recorded_at: at,
+          ...hrReviews.get(confirmationKey(person, fact.day)),
         })),
         attendance_changes: reviewed.map(fact => ({
           day: fact.day, report_store_id: store, action: fact.adoptedStart || fact.adoptedEnd ? 'correct' : 'accept', source_hash: attendanceSourceHash,
@@ -574,16 +589,23 @@
       can_manage_employees: false, month_handover: hr ? attendanceMonthHandover(scope) : null };
   }
 
-  function confirmAttendance(scope) {
+  function confirmAttendance(scope, operation, key) {
     const person = people.find(person => person.record === scope.employee_ref && person.store.store_id === scope.store_id);
     if (!person || scope.company_id !== company.company_id || scope.report_store_id !== scope.store_id
         || !/^\d{4}-(0[1-9]|1[0-2])$/.test(scope.period) || !Array.isArray(scope.days) || !scope.days.length) return null;
     const row = payroll({ period: scope.period, store_id: scope.store_id }).current.rows.find(row => row.employee_ref === person.record);
-    const pending = new Map(row.attendance_hr_reviews.filter(review => review.state === 'pending').map(review => [review.day, review.revision]));
-    if (scope.days.some(day => !day || pending.get(day.day) !== day.review_revision || !pending.has(day.day) || day.source_hash !== attendanceSourceHash)) return null;
-    const days = scope.days.map(day => day.day);
-    for (const day of days) confirmedDays.add(confirmationKey(person, day));
-    return { receipt: { days } };
+    if (storeDayReceipts.has(key)) return { receipt: storeDayReceipts.get(key) };
+    const returning = operation === 'attendance_return';
+    const eligible = new Map(row.attendance_hr_reviews.filter(review=>returning?review.state!=='returned':['pending','resubmitted'].includes(review.state)).map(review => [review.day, review.revision]));
+    if (returning && scope.days.length !== 1) return null;
+    if (scope.days.some(day => !day || !eligible.has(day.day) || eligible.get(day.day) !== day.review_revision || day.source_hash !== attendanceSourceHash || !day.reason)) return null;
+    for (const day of scope.days) {
+      hrReviews.set(confirmationKey(person,day.day),{ state:returning?'returned':'passed',revision:day.review_revision+1,reason:day.reason,actor_ref:'示範 HR',recorded_at:at });
+    }
+    sessionStorage.setItem(hrReviewsKey,JSON.stringify([...hrReviews]));
+    const receipt={days:scope.days.map(day=>day.day)};
+    storeDayReceipts.set(key,receipt);
+    return {receipt};
   }
 
   function dateRange(asOf, period, endOn) {
@@ -739,16 +761,19 @@
     const earlier = new Date(month + '-01T00:00:00Z');
     earlier.setUTCMonth(earlier.getUTCMonth() - 2);
     const trainingMonth = earlier.toISOString().slice(0, 7);
-    const rows = people.filter(person => matchScope(person, scope)).map(person => {
+    const candidates=period===previousMonth&&scope.store_id===allStores[0].store_id
+      ?[...people,...signingExamples]:people;
+    const rows = candidates.filter(person => matchScope(person, scope)).map(person => {
       const storeId = person.store.store_id;
+      const employmentType=person.index===1?'兼職':'全職';
       const crossStore = person.index === 0 ? allStores[1].store_id : null;
       const attendance = monthlyFacts(person, period).filter(fact => fact.day <= today).map(original => {
         const exampleDay = original.day.slice(-2);
         const special = period === trainingMonth && person.index === 0;
         const fact = !completeMonth && person.index === 2 && exampleDay === '01'
           ? { ...original, ...attendanceExamples[2] } : special && exampleDay === '28'
-          ? { ...original, start: '09:02' } : special && exampleDay === '27'
-          ? { ...original, end: '19:00' } : original;
+          ? { ...original, start: '09:02' } : special && ['27','29'].includes(exampleDay)
+          ? { ...original, end: exampleDay==='27'?'19:00':'18:45', hours:exampleDay==='27'?'9':'8.75' } : original;
         const approvedLeave = ['已批假', '例假'].includes(fact.label);
         const zeroPunch = fact.label === '全天缺卡' || approvedLeave;
         const hours = fact.start && fact.end ? fact.hours || '8' : null;
@@ -759,19 +784,24 @@
         const batchable = !completeMonth && person.index === 0 && exampleDay === '01';
         const returned = special && exampleDay === '26';
         const different = special && exampleDay === '28';
-        const overtime = special && exampleDay === '27';
+        const overtime = special && ['27','29'].includes(exampleDay);
         const unsynced = fact.label === '待同步' && !completeMonth;
         const closed = completeMonth && !overtime;
         const adopted = different || returned ? [
           { ...originalPunches[0], user_check_time: fact.day + ' 09:00:00' }, originalPunches[1],
         ] : originalPunches;
+        const rule=workHourRules.filter(r=>r.store_id===storeId&&r.kind===(employmentType==='兼職'?'part_time':'full_time')&&r.effective_on<=fact.day)
+          .sort((left,right)=>right.effective_on.localeCompare(left.effective_on))[0];
+        const decision=hrReviews.get(confirmationKey(person,fact.day));
         return {
+          work_hour_rule:rule,
+          ...(overtime ? {approved_overtime_minutes: exampleDay==='27'?60:45} : {}),
           day: fact.day, source: unsynced ? null : '示範打卡紀錄', normal_hours: unsynced ? null : hours, reported_hours: unsynced ? null : hours,
           work_store_ids: crossStore && fact.day.endsWith('-01') ? [storeId, crossStore] : [storeId],
           punches: adopted, original_punches: originalPunches, source_hash: attendanceSourceHash,
           zero_punch: zeroPunch, review_hash: attendanceSourceHash, can_correct: true,
           anomalies: fact.issue ? [fact.label] : [],
-          reviewable: batchable, day_reviewed: different || (closed && !returned && exampleDay === '30'),
+          reviewable: batchable, day_reviewed: different || (closed && !returned && (exampleDay === '30'||person.signingOnly)),
           auto_normal: !fact.issue && !fact.status && !batchable && !returned && !different && !overtime,
           resolved: (closed || approvedLeave || !fact.issue && !fact.status) && !batchable && !returned && !unsynced && !overtime,
           can_confirm_overtime: overtime, source_difference: different,
@@ -781,14 +811,15 @@
             leave_name: fact.label === '已批假' ? '年假' : '例假' } : {}),
           ...(different ? { latest_punches: originalPunches } : {}),
           ...(returned ? { review_state: 'returned', review_revision: 1, return_reason: '請核實下班時間。', adopted_source_hash: attendanceSourceHash } : {}),
+          ...(decision?.state==='returned'?{review_state:'returned',review_revision:decision.revision,return_reason:decision.reason,adopted_source_hash:attendanceSourceHash}:{}),
           ...edit,
         };
       });
       return {
-        employee_ref: person.record, employee_no: person.id, name: person.name,
+        employee_ref: person.record, employee_no: person.id, name: person.name, employment_type:employmentType,
         home_store_id: storeId, home_company_id: company.company_id, source_hash: attendanceSourceHash, source_read_at: at,
-        can_confirm: attendance.length > 0 && attendance.every(day => day.resolved), can_correct: true,
-        confirmation: storeConfirmations.get(person.record + '/' + period) || null,
+        can_confirm: !person.signingOnly&&attendance.length > 0 && attendance.every(day => day.resolved), can_correct: !person.signingOnly,
+        confirmation: person.signingOnly?{state:'LOCKED'}:storeConfirmations.get(person.record + '/' + period) || null,
         observed_other_store_ids: crossStore ? [crossStore] : [], other_store_ids: [], pending_store_ids: crossStore ? [crossStore] : [],
         attendance, reason: '本店考勤來源',
       };
@@ -840,6 +871,10 @@
         const key = confirmationKey(person, day.day);
         storeDayEdits.set(key, { ...storeDayEdits.get(key), day_reviewed: true, resolved: true,
           ...(!reviewed ? { review_state: 'resubmitted', review_revision: day.review_revision + 1 } : {}) });
+        if (!reviewed && hrReviews.has(key)) {
+          hrReviews.set(key,{state:'resubmitted',revision:day.review_revision+1,reason:day.reason,actor_ref:'示範店長',recorded_at:at});
+          sessionStorage.setItem(hrReviewsKey,JSON.stringify([...hrReviews]));
+        }
       }
     } else {
       const days = scope.days || [];
@@ -1513,6 +1548,7 @@
     attendance_deadline_day: 3, dingtalk_sync: { enabled: false, frequency: 'daily', time: '08:30', weekday: 1, day_of_month: 1, contents: ['organization', 'attendance'] },
     positions: positionSet, position_records: positionRecords, store_positions: positionSet,
     work_lines: workLineState.lines,
+    work_hour_rules: workHourRules,
     salary_hints: pairs.map(pair => ({ ...pair, position: '侍應', pay_basis: 'monthly', salary: '18000.00' })),
     renewal_days: 30, reminder_time: '09:00', report_period: 'month', report_chart: 'trend',
     payment_reasons: ['資料待補', '銀行回覆待核'],
@@ -1620,7 +1656,11 @@
         workLineState.lines = lines;
         saveWorkLineState();
       }
-      Object.assign(settingContent, scope.values);
+      if (scope.values.work_hour_rules) {
+        workHourRules.splice(0,workHourRules.length,...scope.values.work_hour_rules);
+        sessionStorage.setItem(ruleKey,JSON.stringify(workHourRules));
+      }
+      Object.assign(settingContent, scope.values,{work_hour_rules:workHourRules});
       businessSettings.record_revision++;
       return businessSettings;
     }],
@@ -1694,8 +1734,10 @@
     if (onboardingPath) {
       const bearer = new Headers(init.headers).get('Authorization')?.replace(/^Bearer /, '');
       data = saveOnboarding(onboardingPath, scope, body, bearer);
-    } else if (hr && path === 'workspace/payroll-batches/attendance_pass' && init.method === 'POST' && body.idempotency_key) {
-      data = confirmAttendance(scope);
+    } else if (hr && route==='workspace/payroll-batches' && ['attendance_pass','attendance_return'].includes(operation) && init.method === 'POST' && body.idempotency_key) {
+      data = confirmAttendance(scope,operation,body.idempotency_key);
+    } else if (hr && route==='workspace/payroll-batches' && ['lookup_attendance_pass','lookup_attendance_return'].includes(operation)) {
+      data = {receipt:storeDayReceipts.get(scope.command_key)||null};
     } else if (route === 'workspace/payroll-batches' && ['store_confirm', 'store_resolve_days', 'store_review_days', 'attendance_resubmit', 'store_lookup', 'store_lookup_days', 'store_lookup_resolve', 'lookup_attendance_resubmit'].includes(operation)) {
       data = storeAttendanceCommand(operation, scope, body);
     } else if (route === 'workspace/payroll-batches' && ['store_submit_month', 'attendance_complete_month'].includes(operation)) {
