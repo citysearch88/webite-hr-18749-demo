@@ -289,7 +289,19 @@
   const rosterReceipts = new Map();
 
   function roster({ entry_id, dataset }) {
-    const entries = rosterRows(dataset).filter(row => !entry_id || row.entry_id === entry_id);
+    const columns = visibleRosterColumns.filter(column => entry_id || column !== 40);
+    const entries = rosterRows(dataset).filter(row => !entry_id || row.entry_id === entry_id).map(row => {
+      const cells = [...row.cells];
+      const birth = cells[40];
+      if (hr && birth) {
+        cells[41] = birth <= today
+          ? String(Number(today.slice(0, 4)) - Number(birth.slice(0, 4)) - Number(today.slice(5) < birth.slice(5)))
+          : '';
+      }
+      if (!hr || !entry_id) cells[40] = '';
+      if (!hr) cells[41] = '';
+      return { ...row, cells, profile_columns: columns };
+    });
     const [row] = entries;
     if (entry_id && row) {
       const person = people.find(person => person.record === row.entry_id);
@@ -307,7 +319,7 @@
     }
     return {
       entries, work_lines: workLineState.lines, headers: Array.from({ length: 65 }, (_, index) => rosterColumns[index] || ''),
-      visible_columns: visibleRosterColumns, renewal_reminders: [], followups: [],
+      visible_columns: columns, renewal_reminders: [], followups: [],
       record_revision: rosterRevision, can_manage: false, can_maintain: hr, can_export: hr, full_roster_read: true,
       roster_layout: directoryFields.layout, fields_revision: directoryFields.revision,
       export_entry_ids: hr ? entries.map(row => row.entry_id) : [],
@@ -961,6 +973,7 @@
     sampleOnboarding(7, allStores[0], '梁凱曈', 'hr_final'),
   ];
   onboardingCases[6].terms.work_line_id = specialtyLine;
+  onboardingCases[6].personal.date_of_birth = '1990-12-02';
   for (const record of onboardingCases) {
     const employee = workLineState.hires[record.case_id];
     if (employee) Object.assign(record, { stage: 'completed', roster_entry_id: employee.entry_id });
@@ -1083,6 +1096,7 @@
           record.position, record.start_date, record.case_id),
         work_line_id: record.terms.work_line_id ?? null,
       };
+      employee.cells[40] = record.personal?.date_of_birth ?? '';
       companyRosterRows.push(employee);
       rosterRevision++;
       workLineState.hires[record.case_id] = employee;
