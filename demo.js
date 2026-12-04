@@ -1,6 +1,13 @@
 (() => {
   const directory = '/api/company-directory/';
-  const company = { company_id: 'demo-company', legal_name_zh: '沐橋餐飲有限公司' };
+  const leaveCompanies = [
+    { company_id: 'demo-company', legal_name_zh: '沐橋餐飲有限公司' },
+    { company_id: 'demo-rongjing-company', legal_name_zh: '榕景飲食有限公司' },
+    { company_id: 'demo-tongwan-company', legal_name_zh: '桐灣餐飲有限公司' },
+  ];
+  const params = new URLSearchParams(location.search);
+  const company = (params.get('role') === 'store_manager' && leaveCompanies.find(value=>value.company_id===params.get('demo_company'))) || leaveCompanies[0];
+  const leaveCompanyIds = leaveCompanies.map(value=>value.company_id);
   const allStores = [
     { store_id: 'demo-haitang', display_name: '海棠店' },
     { store_id: 'demo-rongjing', display_name: '榕景店' },
@@ -128,7 +135,7 @@
       can_read_detail: ['store_manager', 'hr'].includes(role), can_read_progress: true,
     })) : [],
     settings_access: {
-      leave_type_company_ids: hr ? [company.company_id] : [],
+      leave_type_company_ids: hr ? leaveCompanyIds : [],
       signing_company_ids: hr || administrator ? [company.company_id] : [],
       dingtalk_manage: hr, sensitive_access_manage: hr || administrator, business_settings_manage: hr || administrator,
       permissions_read: administrator, permissions_manage: administrator,
@@ -580,7 +587,7 @@
   const leaveCatalog = JSON.parse(sessionStorage.getItem(leaveCatalogKey) || 'null') || {
     revision: 0, receipts: {},
     items: [['care', '關懷假', 1], ['activity', '活動假', 1], ['sick', '病假', null], ['makeup', '補假', null]].map(([id, name, days]) => ({
-      id, name, active: true, frequency: days ? 'event' : null, days, used: false, editable: true, can_delete: true,
+      id, name, active: true, frequency: days ? 'event' : null, days, used: false, editable: true, can_delete: true, company_ids: leaveCompanyIds,
     })),
   };
   const coreLeaveTypes = [
@@ -593,26 +600,30 @@
     const saved = leaveCatalog.items.find(item => item.name === type.name || item.id === type.id);
     const days = saved?.days ?? type.days;
     return { active: true, used: false, ...saved, ...type, id: saved?.id ?? type.id, days, can_delete: false,
+      company_ids: saved?.company_ids ?? leaveCompanyIds,
       basis: type.kind === 'statutory_holiday' && days === null ? '按已核年度日數' : type.basis };
   });
   const coreIds = new Set(resolvedCore.map(type => type.id));
   leaveCatalog.items = [
     ...resolvedCore,
-    ...leaveCatalog.items.filter(type => !coreIds.has(type.id)),
+    ...leaveCatalog.items.filter(type => !coreIds.has(type.id)).map(type => ({ company_ids: [leaveCompanies[0].company_id], ...type })),
   ];
   const leaveTypes = leaveCatalog.items;
+  const applicableLeave = type => type.active && type.company_ids.includes(company.company_id);
 
   function leaveSettings(operation, scope) {
-    if (!hr || scope.company !== company.company_id) return null;
+    if (!hr || scope.company && !leaveCompanyIds.includes(scope.company)) return null;
     if (operation === 'leave-types') {
-      return { company: scope.company, revision: leaveCatalog.revision, can_manage: true, items: leaveTypes };
+      return { company: scope.company ?? null, companies: leaveCompanies, revision: leaveCatalog.revision, can_manage: true,
+        items: leaveTypes.map(type => ({ ...type, can_assign: true })) };
     }
     if (operation === 'leave-type-lookup') {
-      return { company: scope.company, receipt: leaveCatalog.receipts[scope.idempotency_key] || null };
+      return { company: scope.company ?? null, receipt: leaveCatalog.receipts[scope.idempotency_key] || null };
     }
     const requested = scope.request;
     if (operation !== 'leave-type-change' || !requested?.idempotency_key) return null;
     const { idempotency_key, id, action } = requested;
+    let leaveId = id;
     if (Object.hasOwn(leaveCatalog.receipts, idempotency_key)) return leaveCatalog.receipts[idempotency_key];
     if (action !== 'reconcile') {
       if (requested.expected_revision !== leaveCatalog.revision) return null;
@@ -622,14 +633,23 @@
         const { days, frequency } = requested;
         const name = requested.name?.trim();
         const sourceDays = type?.kind === 'statutory_holiday' && days === null || type?.kind === 'birthday_leave' && days === 0.5;
-        if (!name || !(sourceDays || Number.isSafeInteger(days) && days >= 1) || !['year', 'month', 'event'].includes(frequency)
+        if ('company_ids' in requested || id && !type?.editable
+            || !name || !(sourceDays || Number.isSafeInteger(days) && days >= 1) || !['year', 'month', 'event'].includes(frequency)
             || type?.kind && (type.name !== name || type.frequency !== frequency)
-            || id && !type?.editable || leaveTypes.some(item => item.id !== id && item.name === name)) return null;
+            || leaveTypes.some(item => item.id !== id && item.name === name)) return null;
         if (type) {
           Object.assign(type, { name, days, frequency });
           if (type.kind === 'statutory_holiday') type.basis = days === null ? '按已核年度日數' : undefined;
+        } else {
+          leaveId=idempotency_key;
+          leaveTypes.push({ id: leaveId, name, days, frequency, active: true, used: false, editable: true,
+            can_delete: true, company_ids: [] });
         }
-        else leaveTypes.push({ id: idempotency_key, name, days, frequency, active: true, used: false, editable: true, can_delete: true });
+      } else if (action === 'assign') {
+        const selected=requested.company_ids;
+        if (!type || !Array.isArray(selected) || !selected.length || selected.some(value=>!leaveCompanyIds.includes(value))
+            || 'name' in requested || 'days' in requested || 'frequency' in requested) return null;
+        type.company_ids = [...new Set([...type.company_ids, ...selected])];
       } else {
         if (!type?.editable) return null;
         if (action === 'delete' && type.can_delete && !type.used) leaveTypes.splice(index, 1);
@@ -638,7 +658,8 @@
       }
       leaveCatalog.revision++;
     }
-    const receipt = { idempotency_key, committed: action !== 'reconcile', ...(action === 'reconcile' ? { closed_without_apply: true } : {}) };
+    const receipt = { idempotency_key, committed: action !== 'reconcile',
+      ...(action === 'reconcile' ? { closed_without_apply: true } : { leave_id: leaveId }) };
     leaveCatalog.receipts[idempotency_key] = receipt;
     sessionStorage.setItem(leaveCatalogKey, JSON.stringify(leaveCatalog));
     return receipt;
@@ -723,7 +744,7 @@
       };
     });
     return { rows, stores: allStores.map(store => ({ ...store, name: store.display_name })),
-      leave_types: leaveTypes.filter(type => type.active).map(({ id, name, active }) => ({ id, name, active })),
+      leave_types: leaveTypes.filter(applicableLeave).map(({ id, name, active }) => ({ id, name, active })),
       month_handover: attendanceMonthHandover({ ...scope, period }, rows) };
   }
 
@@ -778,7 +799,7 @@
         if (!day.result) return false;
         const original = attendance.find(row => row.day === day.day);
         return !original?.zero_punch || original.resolved || !['work', 'leave', 'investigate', 'forgot'].includes(day.result)
-          || (day.result === 'leave' && !leaveTypes.some(type => type.id === day.leave_id && type.active));
+          || (day.result === 'leave' && !leaveTypes.some(type => type.id === day.leave_id && applicableLeave(type)));
       })) return null;
       for (const day of days) {
         const leave = leaveTypes.find(type => type.id === day.leave_id);
