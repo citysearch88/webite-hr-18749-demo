@@ -252,15 +252,18 @@
   const rosterColumns = {
     0: '在職狀態', 4: '工號', 5: '中文姓名', 10: '門店', 11: '職位',
     12: '入職日期', 13: '轉正日期', 24: '聘用類別', 25: '僱主', 29: '合約類型',
+    40: '出生日期', 41: '年齡',
   };
+  const visibleRosterColumns = Object.keys(rosterColumns).map(Number).filter(column => hr || column !== 40 && column !== 41);
   function rosterEntry(id, name, store, position, date = '2026-04-13', entryId = crypto.randomUUID()) {
     const cells = Array(65).fill('');
     Object.assign(cells, {
       0: '在職', 4: id, 5: name, 10: store.display_name, 11: position,
       12: date, 13: '2026-07-13', 24: '全職', 25: company.legal_name_zh, 29: '長期合約',
     });
+    if (hr && id === 'DEMO-101') cells[40] = '1990-12-05';
     return { entry_id: entryId, cells, archived: false, roster_values: { assignment: '' },
-      profile_columns: Object.keys(rosterColumns).map(Number) };
+      profile_columns: visibleRosterColumns };
   }
   const sampleWorkLines = [frontLine, frontLine, kitchenLine, specialtyLine, frontLine, kitchenLine];
   const companyRosterRows = people.filter(person => matchScope(person, {})).map(person => ({
@@ -304,7 +307,7 @@
     }
     return {
       entries, work_lines: workLineState.lines, headers: Array.from({ length: 65 }, (_, index) => rosterColumns[index] || ''),
-      visible_columns: Object.keys(rosterColumns).map(Number), renewal_reminders: [], followups: [],
+      visible_columns: visibleRosterColumns, renewal_reminders: [], followups: [],
       record_revision: rosterRevision, can_manage: false, can_maintain: hr, can_export: hr, full_roster_read: true,
       roster_layout: directoryFields.layout, fields_revision: directoryFields.revision,
       export_entry_ids: hr ? entries.map(row => row.entry_id) : [],
