@@ -111,7 +111,24 @@
   const hrReviewsKey = 'webite-demo.hr-attendance.' + company.company_id;
   const hrReviews = new Map(JSON.parse(sessionStorage.getItem(hrReviewsKey) || '[]'));
   const ruleKey = 'webite-demo.work-hour-rules';
-  const workHourRules = JSON.parse(sessionStorage.getItem(ruleKey) || '[]');
+  const templateKey = 'webite-demo.work-hour-templates';
+  const standardHours={id:'demo-work-hours-full',name:'門店全職',kind:'full_time',minutes:540,rest_minutes:60};
+  const hourlyHours={id:'demo-work-hours-part',name:'兼職半小時計薪',kind:'part_time',minutes:30,rest_minutes:null};
+  const workHourTemplates=JSON.parse(sessionStorage.getItem(templateKey)||'null')||[standardHours,hourlyHours];
+  const workHourRules=JSON.parse(sessionStorage.getItem(ruleKey)||'null')||[standardHours,hourlyHours].map(({id,name,...rule})=>({
+    ...rule,template_id:id,effective_on:'2026-11-01',store_id:allStores[0].store_id,
+  }));
+  for(const rule of workHourRules){
+    if(rule.template_id)continue;
+    const id='legacy-hours-'+rule.kind+'-'+rule.minutes+'-'+(rule.rest_minutes??'none');
+    if(!workHourTemplates.some(template=>template.id===id)){
+      const {kind,minutes,rest_minutes}=rule;
+      workHourTemplates.push({id,name:(kind==='full_time'?'全職 ':'兼職 ')+minutes+' 分鐘',kind,minutes,rest_minutes});
+    }
+    rule.template_id=id;
+  }
+  const workRule=(store,kind,day)=>workHourRules.filter(r=>r.store_id===store&&r.kind===kind&&r.effective_on<=day)
+    .sort((left,right)=>right.effective_on.localeCompare(left.effective_on))[0];
   const previousMonth = new Date(Date.parse(month + '-01T00:00:00Z') - 86400000).toISOString().slice(0, 7);
   const signingExamples = Array.from({length:32}, (_, index) => {
     const count = index + 5;
@@ -512,6 +529,7 @@
     { label: '例假', start: '', end: '', status: '無需上班', noPunches: true },
     { label: '待同步', start: '', end: '', status: '待補來源', noPunches: true },
     { label: '嚴重遲到', issue: true, start: '10:05', startResult: 'SeriousLate', hours: '6.92', reason: '店長核實遲到時間，保留原始打卡。' },
+    { label: '已批准加班', issue: true, end: '18:45', hours: '8.75', approvedOvertime: 45 },
   ];
 
   function attendanceFacts(person, day) {
@@ -520,7 +538,7 @@
       ? { label: '缺下班卡', issue: true, end: '', endResult: 'NotSigned', status: '待補來源' } : undefined;
     const open = day === today && !example;
     return { day, open, label: open ? '未完班' : '正常', status: open ? '未送審' : undefined,
-      start: '09:00', end: open ? '' : '18:00', ...example };
+      start: '09:00', end: open ? '' : person.index===1?'14:20':'18:00', ...(person.index===1?{hours:'5.333333333333333'}:{}), ...example };
   }
 
   const confirmationKey = (person, day) => `${person.record}/${day}`;
@@ -545,24 +563,48 @@
     const day = `${period}-01`;
     const rows = people.filter(person => matchScope(person, scope)).map(person => {
       const store = person.store.store_id;
+      const facts=monthlyFacts(person,period);
+      const reviewed=facts.filter(fact=>!fact.status);
+      const minute=value=>value?Number(value.slice(0,2))*60+Number(value.slice(3,5)):null;
+      const hoursFor=fact=>{
+        const on=fact.adoptedStart||fact.start, off=fact.adoptedEnd||fact.end;
+        return fact.noPunches&&!fact.issue?0:on&&off?Math.round(Number(fact.hours||8)*60):null;
+      };
+      const hrMetrics=Object.fromEntries(reviewed.map(fact=>[`${fact.day}/${store}`,{
+        work_minutes:hoursFor(fact),
+        overtime_minutes:Math.floor((fact.approvedOvertime||0)/30)*30,
+        late_minutes:person.index===1?0:minute(fact.adoptedStart||fact.start)===null?null:Math.max(0,minute(fact.adoptedStart||fact.start)-540),
+        early_minutes:person.index===1?0:minute(fact.adoptedEnd||fact.end)===null?null:Math.max(0,1080-minute(fact.adoptedEnd||fact.end)),
+      }]));
+      const monthHours=facts.map(fact=>fact.status?null:hoursFor(fact));
+      const partRate=80;
+      const partTime=person.index===1;
+      const applications=partTime?reviewed.flatMap(fact=>{
+        const minutes=hoursFor(fact), rule=workRule(store,'part_time',fact.day);
+        return minutes&&rule?[{day:fact.day,store_id:store,template_id:rule.template_id,effective_on:rule.effective_on,minutes:rule.minutes,
+                               actual_minutes:String(minutes),credited_minutes:Math.floor(minutes/rule.minutes)*rule.minutes}]:[];
+      }):[];
+      const credited=new Map(applications.map(rule=>[rule.day,rule.credited_minutes]));
+      const basePay=partTime?reviewed.reduce((sum,fact)=>sum+(credited.get(fact.day)??hoursFor(fact)??0),0)*partRate/60:person.base;
       const overtime = gross(person) - person.base;
-      const mpf = gross(person) * .05;
-      const net = gross(person) - mpf;
-      const facts = monthlyFacts(person, period);
-      const reviewed = facts.filter(fact => !fact.status);
+      const mpf = (basePay + overtime) * .05;
+      const net = basePay + overtime - mpf;
       const anomalies = facts.filter(fact => fact.issue).length;
       const edits = reviewed.filter(fact => fact.adoptedStart || fact.adoptedEnd).length;
       const pending = facts.some(fact => fact.status === '待補來源' || pendingReview(person, fact));
       return {
         employee_ref: person.record, employee_no: person.id, display_name: person.name, hire_date: '2026-04-13', net_pay: amount(net),
-        ordinary_pay: { amount: amount(person.base), from: day, to: day, segments: [], missing: [] },
+        ordinary_pay: { amount: amount(basePay), from: day, to: day, segments: [], missing: [],part_time_hours:applications },
         approval_precheck: { unresolved_items: pending ? ['attendance_not_read'] : [] },
         monthly_calculation: { items: [
-          { code: 'base', label: '基本工資', amount: amount(person.base), reason: '示範月薪', status: 'known' },
+          { code: 'base', label: '基本工資', amount: amount(basePay), reason: partTime?'已套用門店及生效日期的兼職計薪規則':'示範月薪', status: 'known' },
           { code: 'overtime', label: '應付加班', amount: amount(overtime), reason: '示範考勤', status: 'known' },
           { code: 'employee_mpf', label: '僱員強積金', amount: amount(-mpf), reason: '示範金額', status: 'known' },
         ] },
         attendance_statistics: { anomaly_count: anomalies, software_changes: edits, dingtalk_admin_changes: 0, manual_total: edits },
+        attendance_day_metrics: hrMetrics,
+        attendance_total_work:{minutes:monthHours.some(n=>n!==null)?monthHours.reduce((sum,n)=>sum+(n||0),0):null,
+          unknown_days:monthHours.filter(n=>n===null).length,through:period===month?today:null},
         attendance_sources: {}, attendance_latest_source: facts.flatMap(punches),
         attendance_preview: reviewed.map(fact=>({day:fact.day,metrics:{
           work_hours:{numeric:fact.hours || '8'},late:{numeric:fact.startResult?.includes('Late')?'1':'0'},
@@ -790,8 +832,7 @@
         const adopted = different || returned ? [
           { ...originalPunches[0], user_check_time: fact.day + ' 09:00:00' }, originalPunches[1],
         ] : originalPunches;
-        const rule=workHourRules.filter(r=>r.store_id===storeId&&r.kind===(employmentType==='兼職'?'part_time':'full_time')&&r.effective_on<=fact.day)
-          .sort((left,right)=>right.effective_on.localeCompare(left.effective_on))[0];
+        const rule=workRule(storeId,employmentType==='兼職'?'part_time':'full_time',fact.day);
         const decision=hrReviews.get(confirmationKey(person,fact.day));
         return {
           work_hour_rule:rule,
@@ -1549,6 +1590,7 @@
     positions: positionSet, position_records: positionRecords, store_positions: positionSet,
     work_lines: workLineState.lines,
     work_hour_rules: workHourRules,
+    work_hour_templates: workHourTemplates,
     salary_hints: pairs.map(pair => ({ ...pair, position: '侍應', pay_basis: 'monthly', salary: '18000.00' })),
     renewal_days: 30, reminder_time: '09:00', report_period: 'month', report_chart: 'trend',
     payment_reasons: ['資料待補', '銀行回覆待核'],
@@ -1656,11 +1698,15 @@
         workLineState.lines = lines;
         saveWorkLineState();
       }
+      if (scope.values.work_hour_templates) {
+        workHourTemplates.splice(0,workHourTemplates.length,...scope.values.work_hour_templates);
+        sessionStorage.setItem(templateKey,JSON.stringify(workHourTemplates));
+      }
       if (scope.values.work_hour_rules) {
         workHourRules.splice(0,workHourRules.length,...scope.values.work_hour_rules);
         sessionStorage.setItem(ruleKey,JSON.stringify(workHourRules));
       }
-      Object.assign(settingContent, scope.values,{work_hour_rules:workHourRules});
+      Object.assign(settingContent, scope.values,{work_hour_rules:workHourRules,work_hour_templates:workHourTemplates});
       businessSettings.record_revision++;
       return businessSettings;
     }],
