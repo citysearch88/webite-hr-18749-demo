@@ -57,6 +57,21 @@
   const sections = [...baseSections, ...profile.sections];
   const canView = section => sections.includes(section);
   const hr = role === 'hr', manager = role === 'store_manager', administrator = role === 'super_admin';
+  const frontLine = 'ccc851a3-ccf3-5dfc-a210-3f4e73132e06';
+  const kitchenLine = '13a56800-b17a-504e-8d92-502cbf163fed';
+  const specialtyLine = 'a98847eb-50f9-5ea8-b22b-a3efbcbf3432';
+  const workLineStateKey = 'webite-demo.work-lines';
+  const workLineState = JSON.parse(sessionStorage.getItem(workLineStateKey) || 'null') || {
+    lines: [
+      { id: frontLine, name: '前廳', active: true },
+      { id: kitchenLine, name: '後廚', active: true },
+      { id: specialtyLine, name: '特色檔', active: true },
+    ],
+    assignments: {}, hires: {},
+  };
+  const saveWorkLineState = () => sessionStorage.setItem(workLineStateKey, JSON.stringify(workLineState));
+  const validWorkLine = (value, previous) => !value || value === previous
+    || workLineState.lines.some(line => line.id === value && line.active);
   document.documentElement.dataset.demoRole = role;
   document.addEventListener('DOMContentLoaded', () => {
     const nav = document.getElementById('demo-role-links');
@@ -247,8 +262,17 @@
     return { entry_id: entryId, cells, archived: false, roster_values: { assignment: '' },
       profile_columns: Object.keys(rosterColumns).map(Number) };
   }
-  const companyRosterRows = people.filter(person => matchScope(person, {})).map(person =>
-    rosterEntry(person.id, person.name, person.store, person.position, undefined, person.record));
+  const sampleWorkLines = [frontLine, frontLine, kitchenLine, specialtyLine, frontLine, kitchenLine];
+  const companyRosterRows = people.filter(person => matchScope(person, {})).map(person => ({
+    ...rosterEntry(person.id, person.name, person.store, person.position, undefined, person.record),
+    work_line_id: Object.hasOwn(workLineState.assignments, person.record)
+      ? workLineState.assignments[person.record] : sampleWorkLines[person.index] || null,
+  }));
+  companyRosterRows.push(...Object.values(workLineState.hires).filter(row =>
+    stores.some(store => store.display_name === row.cells[10])).map(row => ({
+      ...row, work_line_id: Object.hasOwn(workLineState.assignments, row.entry_id)
+        ? workLineState.assignments[row.entry_id] : row.work_line_id,
+    })));
   const acceptanceRosterRows = [
     rosterEntry('DEMO-901', '蘇映晴', allStores[0], '侍應'),
     rosterEntry('DEMO-902', '魏子朗', allStores[0], '值班主管'),
@@ -279,7 +303,7 @@
       }
     }
     return {
-      entries, headers: Array.from({ length: 65 }, (_, index) => rosterColumns[index] || ''),
+      entries, work_lines: workLineState.lines, headers: Array.from({ length: 65 }, (_, index) => rosterColumns[index] || ''),
       visible_columns: Object.keys(rosterColumns).map(Number), renewal_reminders: [], followups: [],
       record_revision: rosterRevision, can_manage: false, can_maintain: hr, can_export: hr, full_roster_read: true,
       roster_layout: directoryFields.layout, fields_revision: directoryFields.revision,
@@ -401,6 +425,12 @@
     if (operation === 'update_profile' && body.idempotency_key) {
       if (rosterReceipts.has(body.idempotency_key)) return rosterReceipts.get(body.idempotency_key);
       if (body.expected_revision !== rosterRevision) return null;
+      if (Object.hasOwn(scope, 'work_line_id')) {
+        if (!validWorkLine(scope.work_line_id, row.work_line_id)) return null;
+        row.work_line_id = scope.work_line_id;
+        workLineState.assignments[row.entry_id] = scope.work_line_id;
+        saveWorkLineState();
+      }
       Object.assign(row.cells, scope.changes);
       Object.assign(row.roster_values, scope.roster_values);
       const receipt = { record_revision: ++rosterRevision };
@@ -579,7 +609,8 @@
   }
 
   const storeConfirmations = new Map();
-  const storeDayEdits = new Map();
+  const storeDayEditsKey = 'webite.demo.store-day-edits.' + company.company_id;
+  const storeDayEdits = new Map(JSON.parse(sessionStorage.getItem(storeDayEditsKey) || '[]'));
   const storeDayReceipts = new Map();
   const monthHandovers = new Map();
   const handoverReceipts = new Map();
@@ -615,7 +646,8 @@
     if (!hr || scope.company && !leaveCompanyIds.includes(scope.company)) return null;
     if (operation === 'leave-types') {
       return { company: scope.company ?? null, companies: leaveCompanies, revision: leaveCatalog.revision, can_manage: true,
-        items: leaveTypes.map(type => ({ ...type, can_assign: true })) };
+        items: leaveTypes.map(type => ({ ...type, can_assign: !scope.company,
+          can_unassign: !scope.company && type.editable && type.company_ids.length > 0 })) };
     }
     if (operation === 'leave-type-lookup') {
       return { company: scope.company ?? null, receipt: leaveCatalog.receipts[scope.idempotency_key] || null };
@@ -645,11 +677,14 @@
           leaveTypes.push({ id: leaveId, name, days, frequency, active: true, used: false, editable: true,
             can_delete: true, company_ids: [] });
         }
-      } else if (action === 'assign') {
+      } else if (action === 'assign' || action === 'unassign') {
         const selected=requested.company_ids;
-        if (!type || !Array.isArray(selected) || !selected.length || selected.some(value=>!leaveCompanyIds.includes(value))
+        if (scope.company || !type || !Array.isArray(selected) || !selected.length || selected.some(value=>!leaveCompanyIds.includes(value))
             || 'name' in requested || 'days' in requested || 'frequency' in requested) return null;
-        type.company_ids = [...new Set([...type.company_ids, ...selected])];
+        if (action === 'unassign') {
+          if (!type.editable || selected.length !== 1 || !type.company_ids.includes(selected[0])) return null;
+          type.company_ids = type.company_ids.filter(companyId => companyId !== selected[0]);
+        } else type.company_ids = [...new Set([...type.company_ids, ...selected])];
       } else {
         if (!type?.editable) return null;
         if (action === 'delete' && type.can_delete && !type.used) leaveTypes.splice(index, 1);
@@ -820,6 +855,7 @@
       }
     }
     const receipt = { saved: true };
+    sessionStorage.setItem(storeDayEditsKey, JSON.stringify([...storeDayEdits]));
     storeDayReceipts.set(key, receipt);
     return { receipt };
   }
@@ -921,12 +957,18 @@
     sampleOnboarding(6, allStores[0], '何映晴', 'hr_review'),
     sampleOnboarding(7, allStores[0], '梁凱曈', 'hr_final'),
   ];
+  onboardingCases[6].terms.work_line_id = specialtyLine;
+  for (const record of onboardingCases) {
+    const employee = workLineState.hires[record.case_id];
+    if (employee) Object.assign(record, { stage: 'completed', roster_entry_id: employee.entry_id });
+  }
   function onboardingCase(record, audience = role) {
     let actions = [];
     if (audience === 'store_manager' && record.stage === 'collecting') actions = ['intake', 'edit', 'issue_link', 'revoke_link', 'upload', 'remove_file', 'submit_review'];
     if (audience === 'store_manager' && record.stage === 'paper_sign') actions = ['upload', 'submit_paper'];
     if (audience === 'hr' && record.stage === 'hr_review') actions = ['initial_review', 'return'];
     if (audience === 'hr' && record.stage === 'hr_final') actions = ['final_review'];
+    if (audience === 'hr' && record.stage === 'training') actions = ['complete'];
     if (audience === 'employee' && record.stage === 'collecting') actions = ['personal'];
     if (audience === 'store_manager') {
       const personal = record.personal ? { name: record.personal.name } : undefined;
@@ -989,6 +1031,7 @@
       const store = stores.find(item => item.store_id === scope.store_id);
       if (role !== 'store_manager' || record || !store || scope.company_id !== company.company_id || !body.idempotency_key || body.expected_revision !== 0) return null;
       const { intake, ...terms } = scope.content;
+      if (!validWorkLine(terms.work_line_id)) return null;
       const next = { ...sampleOnboarding(1, store, terms.name, 'collecting'), ...terms, terms, intake, case_id: scope.case_id };
       onboardingCases.unshift(next);
       return { case: onboardingCase(next) };
@@ -1006,7 +1049,11 @@
       onboardingInvites.delete(record.case_id);
       record.link_expires_at = undefined;
     }
-    if (action === 'edit') Object.assign(record, content, { terms: content, personal_submitted: false });
+    if (action === 'edit') {
+      const terms = { ...record.terms, ...content };
+      if (!validWorkLine(terms.work_line_id, record.terms.work_line_id)) return null;
+      Object.assign(record, terms, { terms, personal_submitted: false });
+    }
     if (action === 'personal') Object.assign(record, { personal: content, personal_submitted: true });
     if (action === 'intake' || content.intake) record.intake = content.intake || content;
     if (action === 'upload') {
@@ -1022,6 +1069,23 @@
     if (action === 'return') Object.assign(record, { stage: 'collecting', return_note: content.note, return_fields: content.fields });
     const progress = { submit_review: 'hr_review', initial_review: 'preparing', submit_paper: 'hr_final', final_review: content.accepted ? 'training' : 'paper_sign' };
     if (progress[action]) record.stage = progress[action];
+    if (action === 'final_review' && content.accepted && !record.account) {
+      record.account = { employee_no: 'DEMO-' + record.case_id.slice(-3), login_id: 'demo-trainee',
+        enterprise_code: 'DEMO', confirmed: true };
+    }
+    if (action === 'complete') {
+      if (!content.training_confirmed || !content.copy_delivered || !record.account) return null;
+      const employee = {
+        ...rosterEntry(record.account.employee_no, record.name, stores.find(store => store.store_id === record.store_id),
+          record.position, record.start_date, record.case_id),
+        work_line_id: record.terms.work_line_id ?? null,
+      };
+      companyRosterRows.push(employee);
+      rosterRevision++;
+      workLineState.hires[record.case_id] = employee;
+      saveWorkLineState();
+      Object.assign(record, { stage: 'completed', roster_entry_id: employee.entry_id });
+    }
     record.missing = record.stage === 'collecting' ? [
       ...(record.personal_submitted ? [] : ['personal']),
       ...employeeFiles.filter(kind => !record.attachments.some(file => file.kind === kind)),
@@ -1431,6 +1495,7 @@
   const settingContent = {
     attendance_deadline_day: 3, dingtalk_sync: { enabled: false, frequency: 'daily', time: '08:30', weekday: 1, day_of_month: 1, contents: ['organization', 'attendance'] },
     positions: positionSet, position_records: positionRecords, store_positions: positionSet,
+    work_lines: workLineState.lines,
     salary_hints: pairs.map(pair => ({ ...pair, position: '侍應', pay_basis: 'monthly', salary: '18000.00' })),
     renewal_days: 30, reminder_time: '09:00', report_period: 'month', report_chart: 'trend',
     payment_reasons: ['資料待補', '銀行回覆待核'],
@@ -1530,6 +1595,14 @@
     'workspace/company-management/settings_read': ['settings-center', () => hr || administrator ? businessSettings : null],
     'workspace/company-management/settings_save': ['settings-center', (scope, body) => {
       if (!hr || !body.idempotency_key || body.expected_revision !== businessSettings.record_revision) return null;
+      if (scope.values.work_lines) {
+        const lines = scope.values.work_lines;
+        const names = new Map(lines.map(line => [line.id, line.name]));
+        if (names.size !== lines.length || new Set(lines.map(line => line.name.toLowerCase())).size !== lines.length
+          || workLineState.lines.some(line => names.get(line.id) !== line.name)) return null;
+        workLineState.lines = lines;
+        saveWorkLineState();
+      }
       Object.assign(settingContent, scope.values);
       businessSettings.record_revision++;
       return businessSettings;
@@ -1538,7 +1611,8 @@
     'workspace/dingtalk-departures/connection_status': ['dingtalk-settings', () => connection],
     'workspace/cloud-archive/status': ['cloud-archive', () => archivedDocs],
     'workspace/reference-data/read': ['settings-center', () => hr ? {
-      positions: settingContent.position_records, companies: [company], stores, record_revision: 1, baseline_hash: attendanceSourceHash,
+      positions: settingContent.position_records, work_lines: workLineState.lines,
+      companies: [company], stores, record_revision: 1, baseline_hash: attendanceSourceHash,
     } : null],
     'workspace/workflow-configuration/read': ['signing-assets', () => hr ? workflowConfig : null],
     'workspace/native-permissions/read': ['settings-center', () => administrator ? permissionDirectory() : null],

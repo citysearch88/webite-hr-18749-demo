@@ -284,12 +284,6 @@ html[data-webite-demo] #app .offboarding .departure-footer .next-action button {
     padding-inline: clamp(20px, 2.6vw, 40px);
   }
 
-  html[data-webite-demo] #app [data-page="roster"] .rd-directory .c1-roster-table:has(.rd-c-check) {
-    min-width: 1040px;
-  }
-
-  html[data-webite-demo] #app [data-page="roster"] .rd-c-check ~ .rd-c-name { width: 11%; }
-  html[data-webite-demo] #app [data-page="roster"] .rd-c-check ~ .rd-c-id { width: 10%; }
 }
 
 @media (max-width: 720px) {
