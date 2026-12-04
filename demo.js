@@ -127,11 +127,15 @@
     }
     rule.template_id=id;
   }
-  const workRule=(store,kind,day)=>{
-    const version=workHourRules.filter(row=>row.store_id===store&&row.kind===kind&&row.effective_on<=day&&row.stops_on!==row.effective_on)
+  const ruleHistoryKey='webite-demo.work-hour-rule-history';
+  const ruleHistory=JSON.parse(sessionStorage.getItem(ruleHistoryKey)||'null')||[structuredClone(workHourRules)];
+  const workRule=(store,kind,day,recordedVersion)=>{
+    const rules=ruleHistory[recordedVersion]||workHourRules;
+    const version=rules.filter(row=>row.store_id===store&&row.kind===kind&&row.effective_on<=day
+      && (row.stopped_while_active||row.stops_on!==row.effective_on))
       .sort((left,right)=>right.effective_on.localeCompare(left.effective_on))[0];
     if (!version || version.stops_on && day>=version.stops_on) return undefined;
-    const {stops_on,...applied}=version;
+    const {stops_on,stopped_while_active,...applied}=version;
     return applied;
   };
   const previousMonth = new Date(Date.parse(month + '-01T00:00:00Z') - 86400000).toISOString().slice(0, 7);
@@ -548,6 +552,13 @@
 
   const confirmationKey = (person, day) => `${person.record}/${day}`;
   const pendingReview = (person, fact) => Boolean(fact.issue && !fact.status && (!hrReviews.has(confirmationKey(person, fact.day)) || hrReviews.get(confirmationKey(person, fact.day)).state !== 'passed'));
+  function attendanceRuleVersion(person,day) {
+    const key=confirmationKey(person,day);
+    const edit=storeDayEdits.get(key);
+    if (edit?.day_reviewed) return edit.work_hour_rule_version??0;
+    const review=hrReviews.get(key);
+    if (review?.state==='passed') return review.work_hour_rule_version??0;
+  }
 
   function attendanceDays(start, end, available = today) {
     const through = end < available ? end : available;
@@ -585,7 +596,7 @@
       const partRate=80;
       const partTime=person.index===1;
       const applications=partTime?reviewed.flatMap(fact=>{
-        const minutes=hoursFor(fact), rule=workRule(store,'part_time',fact.day);
+        const minutes=hoursFor(fact), rule=workRule(store,'part_time',fact.day,attendanceRuleVersion(person,fact.day));
         return minutes&&rule?[{day:fact.day,store_id:store,template_id:rule.template_id,effective_on:rule.effective_on,minutes:rule.minutes,
                                actual_minutes:String(minutes),credited_minutes:Math.floor(minutes/rule.minutes)*rule.minutes}]:[];
       }):[];
@@ -647,7 +658,9 @@
     if (returning && scope.days.length !== 1) return null;
     if (scope.days.some(day => !day || !eligible.has(day.day) || eligible.get(day.day) !== day.review_revision || day.source_hash !== attendanceSourceHash || !day.reason)) return null;
     for (const day of scope.days) {
-      hrReviews.set(confirmationKey(person,day.day),{ state:returning?'returned':'passed',revision:day.review_revision+1,reason:day.reason,actor_ref:'示範 HR',recorded_at:at });
+      const ruleVersion=attendanceRuleVersion(person,day.day)??ruleHistory.length-1;
+      hrReviews.set(confirmationKey(person,day.day),{ state:returning?'returned':'passed',revision:day.review_revision+1,
+        reason:day.reason,actor_ref:'示範 HR',recorded_at:at,work_hour_rule_version:ruleVersion });
     }
     sessionStorage.setItem(hrReviewsKey,JSON.stringify([...hrReviews]));
     const receipt={days:scope.days.map(day=>day.day)};
@@ -837,7 +850,7 @@
         const adopted = different || returned ? [
           { ...originalPunches[0], user_check_time: fact.day + ' 09:00:00' }, originalPunches[1],
         ] : originalPunches;
-        const rule=workRule(storeId,employmentType==='兼職'?'part_time':'full_time',fact.day);
+        const rule=workRule(storeId,employmentType==='兼職'?'part_time':'full_time',fact.day,attendanceRuleVersion(person,fact.day));
         const decision=hrReviews.get(confirmationKey(person,fact.day));
         return {
           work_hour_rule:rule,
@@ -916,6 +929,7 @@
       for (const day of days) {
         const key = confirmationKey(person, day.day);
         storeDayEdits.set(key, { ...storeDayEdits.get(key), day_reviewed: true, resolved: true,
+          work_hour_rule_version:attendanceRuleVersion(person,day.day)??ruleHistory.length-1,
           ...(!reviewed ? { review_state: 'resubmitted', review_revision: day.review_revision + 1 } : {}) });
         if (!reviewed && hrReviews.has(key)) {
           hrReviews.set(key,{state:'resubmitted',revision:day.review_revision+1,reason:day.reason,actor_ref:'示範店長',recorded_at:at});
@@ -942,6 +956,7 @@
         const key = confirmationKey(person, day.day);
         storeDayEdits.set(key, { ...storeDayEdits.get(key),
           resolved: day.result !== 'investigate', day_reviewed: day.result !== 'investigate', review_reason: day.reason,
+          work_hour_rule_version:ruleHistory.length-1,
           adopted_start: day.start, adopted_end: day.end,
           ...(day.result ? { result: day.result, leave_id: leave?.id, leave_name: leave?.name,
             leave_basis: leave?.kind ? { label: leave.basis || (leave.kind === 'birthday_leave' ? '生日假日數設定' : '依 HR 設定年度日數') } : undefined } : {}),
@@ -1700,11 +1715,12 @@
         const template=workHourTemplates.find(item=>item.id===removal.template_id);
         if (!template || !storeIds.includes(removal.store_id)) return null;
         const current=workRule(removal.store_id,template.kind,today);
-        const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
-        values.work_hour_rules=workHourRules.map(row=>row.store_id===removal.store_id
-          && row.template_id===template.id && !row.stops_on
-          && (row.effective_on===current?.effective_on || row.effective_on>today)
-          ? {...row,stops_on:row.effective_on>today?row.effective_on:tomorrow} : row);
+        values.work_hour_rules=workHourRules.map(row=>{
+          if (row.store_id!==removal.store_id || row.template_id!==template.id) return row;
+          if (row.effective_on===current?.effective_on) return {...row,stops_on:today,stopped_while_active:true};
+          if (row.effective_on>today&&!row.stops_on) return {...row,stops_on:row.effective_on};
+          return row;
+        });
         if (values.work_hour_rules.every((row,index)=>row===workHourRules[index])) return null;
         delete values.work_hour_templates;
       }
@@ -1720,9 +1736,11 @@
         workHourTemplates.splice(0,workHourTemplates.length,...values.work_hour_templates);
         sessionStorage.setItem(templateKey,JSON.stringify(workHourTemplates));
       }
-      if (values.work_hour_rules) {
+      if (values.work_hour_rules && JSON.stringify(values.work_hour_rules)!==JSON.stringify(workHourRules)) {
         workHourRules.splice(0,workHourRules.length,...values.work_hour_rules);
         sessionStorage.setItem(ruleKey,JSON.stringify(workHourRules));
+        ruleHistory.push(structuredClone(workHourRules));
+        sessionStorage.setItem(ruleHistoryKey,JSON.stringify(ruleHistory));
       }
       Object.assign(settingContent, values,{work_hour_rules:workHourRules,work_hour_templates:workHourTemplates});
       businessSettings.record_revision++;
