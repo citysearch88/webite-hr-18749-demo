@@ -83,7 +83,7 @@
 .workspace-switch-trigger,
 button.home-scope-switch,
 .payroll-tabs > button:nth-child(n+2),
-.review-exports,
+.review-exports > .secondary,
 .attendance-detail-toolbar > .primary,
 .company-person .review-return-action,
 .company-person > label:has(textarea) {
