@@ -1,0 +1,365 @@
+.demo-banner {
+  background: #54263a;
+  color: #fff7f1;
+  display: block;
+  padding: .375rem .75rem .5rem;
+}
+
+.demo-label {
+  align-items: center;
+  display: flex;
+  font-size: .875rem;
+  gap: .75rem;
+  justify-content: center;
+  line-height: 1.5;
+}
+
+.demo-label span {
+  color: #f8d7e2;
+}
+
+.demo-role-jump {
+  display: none;
+}
+
+.demo-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  justify-content: center;
+  margin-top: .25rem;
+}
+
+.demo-roles a {
+  align-items: center;
+  border: 1px solid #956378;
+  border-radius: 6px;
+  color: inherit;
+  display: inline-flex;
+  font-size: .875rem;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: .625rem;
+  text-decoration: none;
+}
+
+.demo-roles a[aria-current="page"] {
+  background: #fff7f1;
+  color: #54263a;
+  font-weight: 700;
+}
+
+.demo-roles a:focus-visible {
+  outline: 2px solid #f8d7e2;
+  outline-offset: 2px;
+}
+
+@media (min-width: 721px) {
+  .demo-banner { padding-inline-start: 222px; }
+}
+
+@media (max-width: 720px) {
+  html[data-webite-demo] #app { min-height: 100svh; }
+
+  .demo-banner { padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+
+  .demo-role-jump {
+    align-items: center;
+    color: #813b51;
+    display: inline-flex;
+    font-size: .8125rem;
+    margin-inline-start: auto;
+    min-height: 44px;
+    padding-inline: .5rem;
+    text-decoration: none;
+  }
+
+  html[data-webite-demo] .role-home .home-search input { font-size: 16px; }
+
+}
+
+.workspace-logout,
+.home-signout,
+.workspace-switch-trigger,
+button.home-scope-switch,
+.payroll-tabs > button:nth-child(n+2),
+.review-exports > .secondary,
+.attendance-detail-toolbar > .primary,
+.company-person .review-return-action,
+.company-person > label:has(textarea) {
+  display: none !important;
+}
+
+@media (max-width: 520px) {
+  .demo-roles {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .demo-roles a {
+    grid-column: span 2;
+    padding-inline: 4px;
+  }
+
+  .demo-roles a:nth-child(5) {
+    grid-column: 2 / span 2;
+  }
+
+}
+/* Use the roster dimensions across the showcase workspaces. */
+html[data-webite-demo] #app .c1-workspace:not(.home-active) #main { --rd-list-title-size: 20px; }
+
+html[data-webite-demo] #app .c1-workspace #main :is(
+  .rd-list-head, .tax-list-head, .onboard-list-panel, .batch-heading, .cashier-heading,
+  .mc-card-head, .position-heading, .roster-config-heading
+) h2 {
+  font-size: var(--rd-list-title-size);
+  line-height: 1.4;
+}
+
+html[data-webite-demo] #app .c1-workspace .workspace.payroll-workspace,
+html[data-webite-demo] #app .c1-workspace .workspace.payroll-workspace > main {
+  background: #fff;
+}
+
+html[data-webite-demo] #app .c1-workspace #main .rd-toolbar :is(.rd-search, .store-trigger, .rd-filter-toggle) {
+  border-radius: 12px;
+}
+
+html[data-webite-demo] #app .c1-workspace #main :is(
+  .rd-actions, .mc-filters, .review-filters, .ot-filters, .payslip-filters,
+  .ledger-filters, .onboard-scope, .cashier-toolbar, .company-cost-toolbar
+) :is(select, .store-trigger, .b-date-trigger, .multi-select > button, .primary, .secondary),
+html[data-webite-demo] #app .c1-workspace #main .rd-actions > button {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+html[data-webite-demo] #app .c1-workspace #main :is(
+  .mc-filters, .review-filters, .ot-filters, .payslip-filters, .cashier-toolbar, .company-cost-toolbar
+) :is(select, .store-trigger, .b-date-trigger, .multi-select > button) {
+  border-radius: 12px;
+}
+
+html[data-webite-demo] #app .c1-workspace #main .rd-actions > button { border-radius: 999px; }
+
+html[data-webite-demo] #app .c1-workspace #main :is(.company-list, .library-card table, .cashier-workspace .departure-table) thead th {
+  height: 52px;
+  background: #f7f3ef;
+  color: #715d50;
+  font-size: 13px;
+}
+
+html[data-webite-demo] #app .c1-workspace #main :is(.company-list, .library-card table, .cashier-workspace .departure-table) tbody :is(th, td) {
+  height: 52px;
+  background: #fff;
+  font-size: 14px;
+}
+
+html[data-webite-demo] #app [data-page="cashier"] .page-heading:not(.mascot-page-heading),
+html[data-webite-demo] #app [data-page="cashier"] .cashier-workspace {
+  border: 0;
+  padding-inline: 0;
+  background: #fff;
+}
+
+html[data-webite-demo] #app [data-page="cashier"] .cashier-workspace { padding-block: 0; }
+html[data-webite-demo] #app [data-page="cashier"] .payment-summary b { color: var(--shop-ink); }
+
+html[data-webite-demo] #app .c1-workspace .rd-restriction-table td:has(.list-link) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+html[data-webite-demo] #app .c1-workspace .rd-restriction-table .list-link { white-space: nowrap; }
+
+html[data-webite-demo] #app .offboarding .facts .date-input {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+html[data-webite-demo] #app .offboarding .facts :is(.store-trigger, .b-date-trigger) {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding-inline: 12px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+html[data-webite-demo] #app .offboarding .departure-footer .next-action {
+  flex-flow: row nowrap;
+  gap: 12px;
+}
+
+html[data-webite-demo] #app .offboarding .departure-footer .next-action strong { text-align: left; }
+html[data-webite-demo] #app .offboarding .departure-footer .next-action button {
+  flex: none;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+@media (min-width: 721px) {
+  html[data-webite-demo] #app .c1-workspace:not(.home-active) #main h1 {
+    font-size: var(--rd-page-title-size);
+    line-height: 1.2;
+    letter-spacing: normal;
+  }
+
+  html[data-webite-demo] #app .c1-workspace #main :is(.onboard-queue-heading, .mascot-page-heading, .tax-workspace .rd-hero) {
+    min-height: var(--rd-banner-height);
+    padding-inline: var(--rd-banner-inline);
+    border-radius: 16px;
+  }
+
+  html[data-webite-demo] #app .c1-workspace.settings-appearance .workspace > main {
+    max-width: 1560px;
+    margin-inline: auto;
+    padding-inline: clamp(20px, 2.6vw, 40px);
+  }
+
+}
+
+@media (max-width: 720px) {
+  html[data-webite-demo] {
+    --ui-field-radius: 10px;
+    --phone-list-radius: 16px;
+  }
+
+  html[data-webite-demo] #app .c1-workspace:not(.home-active) #main { --rd-list-title-size: 17px; }
+
+  html[data-webite-demo] #app .c1-workspace:not(.home-active) #main :is(
+    .rd-directory, .rd-short-list, .company-directory, .records-panel, .onboard-list-panel,
+    .mc-card, .mc-panel, .settings-section-card, .library-card, .role-content
+  ) {
+    border-radius: var(--phone-list-radius);
+    background-color: #fff;
+    box-shadow: none;
+  }
+
+  html[data-webite-demo] #app .c1-workspace #main :is(
+    .rd-toolbar, .rd-actions, .rd-advanced, .mc-filters, .review-filters, .ot-filters, .payslip-filters,
+    .onboard-list-filter, .cashier-toolbar, .company-cost-toolbar, .library-card-head, .position-toolbar
+  ) :is(select, .store-trigger, .b-date-trigger, .multi-select > button, .rd-search, .rd-filter-toggle, .primary, .secondary),
+  html[data-webite-demo] #app .c1-workspace #main .rd-actions > button {
+    min-height: 44px;
+    border-radius: var(--ui-field-radius);
+  }
+
+  html[data-webite-demo] :is(.task-surface, .decision-dialog) :is(button:not(.text-action), select, .store-trigger, .b-date-trigger),
+  html[data-webite-demo] #app .offboarding :is(.facts .b-date-trigger, .facts .store-trigger, .departure-footer .next-action button) {
+    min-height: 44px;
+    border-radius: var(--ui-field-radius);
+  }
+
+  html[data-webite-demo] :is(.task-surface, .decision-dialog) :is(.task-surface-body, .task-surface-footer) {
+    min-width: 0;
+  }
+
+  html[data-webite-demo] :is(.task-surface, .decision-dialog) :is(button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid #595653;
+    outline-offset: 2px;
+  }
+
+  html[data-webite-demo] #app .employee-entry {
+    background: #fff;
+  }
+
+  html[data-webite-demo] #app .employee-entry .employee-header {
+    min-height: 48px;
+    padding: 1px 14px;
+    border-bottom: 1px solid #e7dcd2;
+    background: #fff;
+  }
+
+  html[data-webite-demo] #app .employee-entry .flow-brand {
+    min-height: 44px;
+    font-size: 21px;
+  }
+
+  html[data-webite-demo] #app .employee-entry .flow-brand img {
+    width: 22px;
+    height: 22px;
+  }
+
+  html[data-webite-demo] #app .employee-entry .employee-header > .text-action {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  html[data-webite-demo] #app .employee-entry .employee-main {
+    padding: 12px 14px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  html[data-webite-demo] #app .employee-entry :is(
+    button.primary, button.quiet, input:not([type=checkbox], [type=radio], [type=file]), select, .store-trigger, .b-date-trigger
+  ) {
+    min-height: 44px;
+    border-radius: var(--ui-field-radius);
+  }
+
+  html[data-webite-demo] #app [data-page="cost-closing"] .mc-metrics {
+    background: #f6f8f4;
+    border-color: #d5e0d5;
+  }
+
+  html[data-webite-demo] #app [data-page="roster"] .rd-list-head .rd-actions:has(> button:nth-child(4)) {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html[data-webite-demo] #app [data-page="roster"] .rd-default-order { grid-column: 1 / -1; }
+
+  html[data-webite-demo] #app [data-page="roster"] .rd-directory :is(th, td).rd-num {
+    width: 32px;
+    padding-inline: 3px;
+  }
+
+  html[data-webite-demo] #app [data-page="roster"] .rd-directory :is(th, td).rd-action-col { width: 70px; }
+  html[data-webite-demo] #app [data-page="roster"] .rd-action-col .rd-view { gap: 3px; }
+  html[data-webite-demo] #app [data-page="roster"] .rd-action-col .rd-view svg { width: 10px; }
+
+  html[data-webite-demo] #app .c1-workspace .role-mobile-members li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  html[data-webite-demo] #app .c1-workspace .rd-restriction-table .list-link { min-height: 44px; }
+
+  html[data-webite-demo] #app .c1-workspace .library-list[aria-label="規則清單"] th:first-child { width: 33%; }
+  html[data-webite-demo] #app .c1-workspace .library-list[aria-label="規則清單"] :is(th, td) { padding-inline: 6px; }
+  html[data-webite-demo] #app .c1-workspace .library-list .library-link { padding-inline: 0; }
+
+  html[data-webite-demo] #app [data-page="cost-closing"] .mc-metrics {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.45fr);
+  }
+
+  html[data-webite-demo] #app [data-page="cost-closing"] .mc-metric b {
+    white-space: nowrap;
+    font-size: clamp(14px, 4vw, 18px);
+  }
+}
+
+@media (max-width: 360px) {
+  html[data-webite-demo] #app [data-page="roster"] .rd-directory .rd-person .rd-avatar { display: none; }
+}
+
+@media (min-width:1200px) {
+ html[data-webite-demo]:has(.v1-workspace) .demo-banner {
+  position:absolute;z-index:4;inset:0 165px auto 396px;height:52px;padding:0;
+  display:flex;align-items:center;justify-content:center;gap:12px;background:none;color:#5d4b4f;border:0;
+ }
+ .demo-banner .demo-label {font-size:12px;gap:6px}
+ .demo-banner .demo-label span {color:#857579}
+ .demo-banner .demo-roles {gap:2px;margin:0}
+ .demo-banner .demo-roles a {min-height:30px;padding:0 7px;border:0;border-radius:8px;font-size:12px}
+ .demo-banner .demo-roles a[aria-current=page] {background:#fdf2f4;color:#b51f42}
+}
