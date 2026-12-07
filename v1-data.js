@@ -302,13 +302,13 @@ export default {
    "companies": [
     {
      "id": "SYNTHETIC-BE02-A",
-     "label": "SYNTHETIC-BE02-A",
+     "label": "示例機構甲",
      "active": true,
      "revision": 1
     },
     {
      "id": "SYNTHETIC-BE02-B",
-     "label": "SYNTHETIC-BE02-B",
+     "label": "示例機構乙",
      "active": true,
      "revision": 1
     }
@@ -316,14 +316,14 @@ export default {
    "stores": [
     {
      "id": "SYNTHETIC-BE02-STORE-1",
-     "label": "SYNTHETIC-BE02-STORE-1",
+     "label": "示例一店",
      "kind": "store",
      "active": true,
      "revision": 1
     },
     {
      "id": "SYNTHETIC-BE02-STORE-2",
-     "label": "SYNTHETIC-BE02-STORE-2",
+     "label": "示例二店",
      "kind": "store",
      "active": true,
      "revision": 1
@@ -332,7 +332,7 @@ export default {
    "positions": [
     {
      "id": "SYNTHETIC-BE02-STORE-POSITION",
-     "label": "SYNTHETIC-BE02-STORE-POSITION",
+     "label": "示例店員",
      "category": "store",
      "active": true,
      "revision": 1,
@@ -399,7 +399,7 @@ export default {
     {
      "id": "SYNTHETIC-BE02-A",
      "kind": "company",
-     "label": "SYNTHETIC-BE02-A",
+     "label": "示例機構甲",
      "active": true,
      "revision": 1,
      "code": "SYNTHETIC-BE02-A",
@@ -418,7 +418,7 @@ export default {
     {
      "id": "SYNTHETIC-BE02-B",
      "kind": "company",
-     "label": "SYNTHETIC-BE02-B",
+     "label": "示例機構乙",
      "active": true,
      "revision": 1,
      "code": "SYNTHETIC-BE02-B",
@@ -454,7 +454,7 @@ export default {
     {
      "id": "SYNTHETIC-BE02-A",
      "kind": "company",
-     "label": "SYNTHETIC-BE02-A",
+     "label": "示例機構甲",
      "active": true,
      "revision": 1,
      "code": "SYNTHETIC-BE02-A",
@@ -466,7 +466,7 @@ export default {
     {
      "id": "SYNTHETIC-BE02-B",
      "kind": "company",
-     "label": "SYNTHETIC-BE02-B",
+     "label": "示例機構乙",
      "active": true,
      "revision": 1,
      "code": "SYNTHETIC-BE02-B",
@@ -480,7 +480,7 @@ export default {
     {
      "id": "SYNTHETIC-BE02-STORE-1",
      "kind": "store",
-     "label": "SYNTHETIC-BE02-STORE-1",
+     "label": "示例一店",
      "active": true,
      "revision": 1,
      "code": "SYNTHETIC-BE02-STORE-1",
@@ -492,7 +492,7 @@ export default {
     {
      "id": "SYNTHETIC-BE02-STORE-2",
      "kind": "store",
-     "label": "SYNTHETIC-BE02-STORE-2",
+     "label": "示例二店",
      "active": true,
      "revision": 1,
      "code": "SYNTHETIC-BE02-STORE-2",
@@ -506,7 +506,7 @@ export default {
     {
      "id": "SYNTHETIC-BE02-STORE-POSITION",
      "kind": "position",
-     "label": "SYNTHETIC-BE02-STORE-POSITION",
+     "label": "示例店員",
      "active": true,
      "revision": 1,
      "category": "store",
@@ -539,14 +539,14 @@ export default {
        "store": "SYNTHETIC-BE02-STORE-1",
        "active": true,
        "revision": 1,
-       "label": "SYNTHETIC-BE02-STORE-1",
+       "label": "示例一店",
        "store_active": true
       },
       {
        "store": "SYNTHETIC-BE02-STORE-2",
        "active": true,
        "revision": 1,
-       "label": "SYNTHETIC-BE02-STORE-2",
+       "label": "示例二店",
        "store_active": true
       }
      ]
@@ -558,14 +558,14 @@ export default {
        "store": "SYNTHETIC-BE02-STORE-1",
        "active": true,
        "revision": 1,
-       "label": "SYNTHETIC-BE02-STORE-1",
+       "label": "示例一店",
        "store_active": true
       },
       {
        "store": "SYNTHETIC-BE02-STORE-2",
        "active": true,
        "revision": 1,
-       "label": "SYNTHETIC-BE02-STORE-2",
+       "label": "示例二店",
        "store_active": true
       }
      ]

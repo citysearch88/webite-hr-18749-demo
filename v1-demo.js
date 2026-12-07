@@ -1,4 +1,4 @@
-import samples from './v1-data.js';
+import samples from './v1-data.js?v=f19a7fbd4b58';
 
 export function installDemo(role) {
   const hr = role === 'hr', manager = role === 'store_manager';
@@ -8,6 +8,7 @@ export function installDemo(role) {
   const actor = 'demo-' + role, settings = samples['business_settings.settings_read'];
   const ctx = structuredClone(samples['people.context']['']);
   ctx.actor = actor;
+  ctx.attendance_store_index = hr;
   if (!hr) {
     ctx.ui_grants = [{role,company,store,capabilities:manager ? ['people.initiate','employment.read','attendance.confirm','attendance.submit','cost.summary'] : ['grant.write']}];
     ctx.scope_pairs = [{company,store,can_read:manager,can_publish:false}];
@@ -41,6 +42,21 @@ export function installDemo(role) {
   const opening = saved.opening ??= {id:'CLAIM-'+ 'a'.repeat(32),reference:'AR-AAAAAAAA',company,company_label:'示例公司',state:'pending',phone:null,submitted_at:now(),user:'demo-applicant',person:employee.display_name,revision:1,events:[]};
   const group = {id:'WEBITE-GROUP-STORE',label:'店長',role:'store_manager'};
   const candidate = {employee_name:employee.display_name,company,store,source_version:'demo-v1',identity:{employment_id:employee.employment_id,person_id:employee.person_id,employee_no:employee.employee_no}};
+  const workDay = day(), sampleMonth = workDay.slice(0,7);
+  const scope = {company,store,person_id:employee.person_id,employment_id:employee.employment_id,work_day:workDay};
+  const facts = {punches:[{check_type:'OnDuty',actual_at:workDay+'T09:00:00+08:00'},
+    {check_type:'OffDuty',actual_at:null}],issues:['missing_checkout']};
+  const attendanceDay = {day_id:'DEMO-ATT-01',scope,revision:1,review_state:'pending',pending:'hr_review',owner:'hr',
+    current_source:{facts},adopted:{version:'DEMO-ATT-ADOPTED',facts:{punches:[facts.punches[0],
+      {check_type:'OffDuty',actual_at:workDay+'T18:00:00+08:00'}],actual_minutes:'480'}},allowed_actions:[]};
+  const payroll = {company,store,period:sampleMonth,employment_id:employee.employment_id,employee_no:employee.employee_no,
+    display_name:employee.display_name,payroll_id:'DEMO-PAYROLL-01',kind:'monthly',revision:1,stage:'approved',
+    can_calculate:false,can_approve:false,source_available:true};
+  const calculation = {company,period:sampleMonth,kind:'monthly',person_id:employee.person_id,employment_id:employee.employment_id,
+    ready:true,source_version:'DEMO-APPROVAL-01',stores:[store],missing:[],net_pay:'17290.00',already_paid:'0.00',
+    remaining_to_pay:'17290.00',employer_mpf:'910.00',employer_mpf_estimate:null,
+    items:[{code:'base',direction:'earning',amount:'18200.00'},{code:'employee_mpf',direction:'deduction',amount:'910.00'}]};
+  const inScope = q => ctx.scope_pairs.some(pair=>pair.company===q.company&&pair.store===q.store);
   const emptyPage = {count:0,limit:100,offset:0};
   function read(method,q,params) {
     switch (method) {
@@ -52,7 +68,10 @@ export function installDemo(role) {
         return {employment_id:employee.employment_id,company,panel:q.panel,revision,source_version:'demo-'+revision,fields};
       }
       case 'people.context': return ctx;
-      case 'people.workspace': case 'people.query': return {as_of:day(),records:[employee],page:{...emptyPage,count:1},read_version:'demo'};
+      case 'people.workspace': case 'people.query': {
+        const records=(!q.company||q.company===employee.company)&&(!q.store||q.store===employee.store)&&(!q.employment_id||q.employment_id===employee.employment_id)?[employee]:[];
+        return {as_of:day(),records,page:{...emptyPage,count:records.length},read_version:'demo'};
+      }
       case 'personnel_worklist.query': return {as_of:day(),items:[],waiting:[],scheduled:[],progress:[],count:0,waiting_count:0,scheduled_count:0,progress_count:0,counts_complete:true,source_issues:[]};
       case 'organization_management.overview': return {as_of:day(),people:1,employments:1,unassigned_employments:0,nodes:[{id:'DEMO-ROOT',parent:null,label:'示例集團',node_kind:'root',path:['示例集團'],branch:null,direct_people:0,direct_employments:0,active:true,revision:1,sort_order:0},{id:'DEMO-STORE',parent:'DEMO-ROOT',label:'示例門店',node_kind:'unit',path:['示例集團','示例門店'],branch:store,direct_people:1,direct_employments:1,active:true,revision:1,sort_order:1}]};
       case 'business_settings.settings_read': return hr && (saved[q.section] || settings['section='+q.section]);
@@ -65,9 +84,65 @@ export function installDemo(role) {
         return {...samples['sensitive_access.context'][''],items:[],can_review:hr};
       case 'sensitive_access.context': return {...samples[method][''],...saved.sensitive,can_review:hr};
       case 'sensitive_access.query': return {requests:(saved.requests||[]).filter(r=>!q.request_id||r.id===q.request_id),external_success:false};
-      case 'attendance.workspace': return {...q,as_of:day(),read_version:'demo',employees:[]};
-      case 'payroll.workspace': case 'payments.workspace': return {...q,...emptyPage,records:[],available:true};
-      case 'personnel_followups.query': return {records:[],page:emptyPage};
+      case 'attendance.review_store_index': return hr&&{period:q.period,stores:q.period===sampleMonth?
+        [{company,store,state:'submitted',people:1,blockers:1}]:[]};
+      case 'attendance.workspace': {
+        if(!(hr||manager)||!inScope(q))return;
+        const records=q.company===company&&q.store===store&&q.period===sampleMonth?[{
+          employment_id:employee.employment_id,person_id:employee.person_id,display_name:employee.display_name,employee_no:employee.employee_no,
+          period_submitted:true,source:{period:{start_on:sampleMonth+'-01',end_on:workDay},records:[attendanceDay],missing:[]}}]:[];
+        return {...q,as_of:workDay,read_version:'demo',employees:records};
+      }
+      case 'leave_ledger.query': {
+        if(!hr||q.store!==store||q.employment_id!==employee.employment_id)return;
+        const effective=sampleMonth+'-01';
+        const entries=[['annual_leave','day','4'],['comp_off','minute','150']].map(([leave_type,unit,after])=>({
+          entry_id:'DEMO-OPENING-'+leave_type,employment:employee.employment_id,company,store,leave_type,unit,
+          operation:'opening',before:'0',after,delta:after,revision:1,effective_on:effective,
+          actor:'demo-hr',at:effective+'T09:00:00+08:00',reason:'示例期初餘額',reference:null,overdrawn:false
+        }));
+        return {balances:entries,history:entries};
+      }
+      case 'attendance.query': return (hr||manager)&&inScope(scope)&&q.day_id===attendanceDay.day_id&&attendanceDay;
+      case 'payroll.workspace': {
+        if(!hr||!inScope(q))return;
+        const records=q.company===company&&q.store===store&&q.period===sampleMonth&&(!q.employment_id||q.employment_id===employee.employment_id)?[payroll]:[];
+        return {...q,...emptyPage,count:records.length,records,available:true};
+      }
+      case 'payroll.query': {
+        if(!hr||q.payroll_id!==payroll.payroll_id)return;
+        const [payment]=read('payments.workspace',{company,store,period:sampleMonth}).records;
+        return {...payroll,calculation,corrections:[],approved_version:payment.source.approved_version,
+          payment_followup:{state:'current',payment_id:payment.payment_id,revision:payment.revision,
+            net:payment.amounts.net,paid:payment.summary.paid,remaining:payment.summary.remaining,receivable:payment.summary.receivable}};
+      }
+      case 'payments.workspace': {
+        const stores=q.stores?JSON.parse(q.stores):[q.store];
+        if(!hr||!Array.isArray(stores)||!stores.length||!stores.every(id=>ctx.scope_pairs.some(pair=>pair.company===q.company&&pair.store===id)))return;
+        const records=q.company===company&&stores.includes(store)&&q.period===sampleMonth?[{
+          payment_id:'DEMO-PAY-01',revision:1,period:q.period,company,employment_id:employee.employment_id,display_name:employee.display_name,
+          source:{payroll_id:'DEMO-PAYROLL-01',approved_version:'DEMO-APPROVAL-01',kind:'monthly',stores:[store],deadline:null},
+          bank_version:null,bank_problem:'BANK_ACCOUNT_REQUIRED',source_problem:null,actions:[],attempts:[],issue:null,
+          mpf:{submission:null,allocation:null,attempts:[]},documents:[],history:[],
+          amounts:{gross:'18200.00',net:'17290.00',employee_mpf:'910.00',employer_mpf:'910.00',items:[]},
+          summary:{payment_status:'unpaid',paid:'0.00',remaining:'17290.00',receivable:'0.00',mpf_required:'1820.00',mpf_paid:'0.00',mpf_remaining:'1820.00',mpf_complete:false,payslip_ready:false}
+        }]:[];
+        return {...emptyPage,company:q.company,period:q.period,store:q.store??null,stores,count:records.length,records,available:[]};
+      }
+      case 'payroll_payment_export.templates':
+        return hr&&ctx.scope_pairs.some(pair=>pair.company===q.company)&&{templates:[
+          {template_id:'summary',label:'出糧匯總表',format:'xlsx'},
+          {template_id:'bank',label:'銀行過數表',format:'xlsx'},
+          {template_id:'departure',label:'離職尾糧表',format:'xlsx'}
+        ]};
+      case 'personnel_followups.query':
+        return hr&&{items:q.kind==='mpf_enrolment'&&!Number(q.offset)?[{
+          item_id:'DEMO-MPF-01',employee_name:employee.display_name,employee_no:employee.employee_no,revision:1,
+          binding:{company:employee.company,employment_id:employee.employment_id},store:employee.store,
+          status:'needs_verification',applicability:'unknown',legal_deadline:null,due_on:null,needs_recheck:true,note:''
+        }]:[]};
+      case 'mpf_bills.contribution_worklist':
+        return hr&&ctx.scope_pairs.some(pair=>pair.company===q.company)&&{company:q.company,contribution_period:q.contribution_period,file_purpose:'internal_review',groups:[],pending:[],recorded:[],not_applicable_count:0};
       case 'restrictions.context': return {viewer:role,can_manage:hr};
       case 'restrictions.query': return {records:hr?[{id:'SYNTHETIC-RESTRICTION',name:'示例離職員工',identity:'',company,company_label:'示例公司',store_label:'示例門店',listed_on:day(),state:'active',can_request_reason:true,subject:{origin_kind:'former_employee',origin_date:day(),employment_id:null}}]:[]};
       case 'account_opening.entry': return q.company ? (q.company===company&&{company,label:'示例公司'}) : {companies:[{company,label:'示例公司'}]};
@@ -78,9 +153,45 @@ export function installDemo(role) {
       case 'account_access.query': return hr&&{candidates:[candidate],records:[],claims:[]};
       case 'account_recovery.context': return {tier:role,scopes:ctx.scope_pairs,actions:[]};
       case 'account_recovery.query': return hr&&{accounts:[{user:opening.user,person:employee.person_id,login_state:opening.state==='opened'?'active':'pending'}],records:[],candidates:[]};
+      case 'costs.workspace': {
+        if(!hr||!ctx.cost_closing_company_ids.includes(q.company)||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(q.period))return;
+        const hasSnapshot=q.company===company&&q.period===sampleMonth;
+        const targets=samples['organization.catalog'][''].stores.filter(item=>inScope({company:q.company,store:item.id}));
+        return {company:q.company,period:q.period,revision:hasSnapshot?1:0,stage:'estimated',snapshot_id:hasSnapshot?'SYNTHETIC-COST':null,
+          history:[],budgets:{},threshold:null,recurring_allowed:q.period>=sampleMonth,
+          allocation_targets:Object.fromEntries(targets.map(item=>[item.id,{label:item.label,line:'store'}]))};
+      }
       case 'costs.query': {
-        const totals={salary:'18200.00',employer_mpf:'910.00',total:'19110.00'};
-        return {...q,store:q.store||null,snapshot_ids:['SYNTHETIC-COST'],visibility:manager?'authorized_summary':'authorized_detail',full_total:totals.total,totals,series:[{key:q.start_on.slice(0,7),...totals}],rows:[],people:[],updates:[{period:q.start_on.slice(0,7),state:'current',as_of:now()}],missing:[],contains_estimated_employer_mpf:true};
+        if(q.store?!ctx.cost_scope_pairs.some(pair=>pair.company===q.company&&pair.store===q.store):!ctx.cost_company_ids.includes(q.company))return;
+        const first=sampleMonth+'-01';
+        const [year,month]=sampleMonth.split('-').map(Number);
+        const last=new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
+        const sample=[{day:first,salary_cents:80000,mpf_cents:4000},
+          ...(first===workDay?[]:[{day:workDay,salary_cents:90000,mpf_cents:4500}])];
+        const rows=q.company===company&&(!q.store||q.store===store)?sample.filter(row=>q.start_on<=row.day&&row.day<=q.end_on):[];
+        const amounts=items=>{
+          const salary=items.reduce((n,row)=>n+row.salary_cents,0),mpf=items.reduce((n,row)=>n+row.mpf_cents,0);
+          return {salary:manager?null:(salary/100).toFixed(2),employer_mpf:manager?null:(mpf/100).toFixed(2),total:((salary+mpf)/100).toFixed(2)};
+        };
+        const totals=rows.length&&(!manager||(q.start_on<=first&&q.end_on>=last))?amounts(rows):null;
+        const groups=new Map();
+        if(totals)for(const row of rows){
+          const monday=new Date(row.day+'T00:00:00Z');
+          monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
+          const key=manager?sampleMonth:q.group_by==='store'?store:q.group_by==='month'?sampleMonth:q.group_by==='week'?monday.toISOString().slice(0,10):row.day;
+          if(!groups.has(key))groups.set(key,[]);
+          groups.get(key).push(row);
+        }
+        const result={...q,store:q.store||null,snapshot_ids:totals?['SYNTHETIC-COST']:[],visibility:manager?'authorized_summary':'authorized_detail',
+          full_total:totals?.total??null,totals,series:[...groups].map(([key,items])=>({key,...amounts(items)})),rows:[],people:[],
+          updates:totals?[{period:sampleMonth,state:'current',as_of:now()}]:[],missing:[],contains_estimated_employer_mpf:!!totals};
+        if(hr&&totals){
+          result.rows=rows.map(row=>({...row,store,employment:employee.employment_id}));
+          result.people=[{employment:employee.employment_id,display_name:employee.display_name,ordinary_schedule:{
+            source_state:'ready',days:rows.map(row=>({day:row.day,store,stage:'adopted',amount:(row.salary_cents/100).toFixed(2),
+              planned_amount:null,original_work_store:true,reason:row.day===workDay?'COST_ATTENDANCE_ADOPTION_REVIEW_REQUIRED':null,retained:row.day===workDay}))}}];
+        }
+        return result;
       }
       case 'permissions.catalog': return {...samples[method][''],can_manage:role==='super_admin',memberships:ctx.memberships};
       case 'organization_masters.history': return {records:[]};
@@ -99,6 +210,24 @@ export function installDemo(role) {
     if(!hr)return deny();
     const body=JSON.parse(init.body||'{}').body||{}, key=body.idempotency_key;
     if(key&&receipts.has(key))return ok(receipts.get(key));
+    if(method==='leave_ledger.settlement_preview'){
+      if(!inScope(body)||body.as_manager!==false)return deny();
+      return deny('LEAVE_SETTLEMENT_PERIOD_INVALID');
+    }
+    if(method==='costs.preview'){
+      const workspace=read('costs.workspace',body);
+      if(!workspace)return deny();
+      const [year,month]=body.period.split('-').map(Number);
+      const monthEnd=new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
+      const report=read('costs.query',{company:body.company,store,start_on:body.period+'-01',end_on:monthEnd,group_by:'month'});
+      const rows=report?.rows||[];
+      const totals=report?.totals||{salary:null,employer_mpf:null,total:null};
+      return ok({company:body.company,period:body.period,expected_revision:workspace.revision,source_version:'demo-'+body.period,
+        rows,totals,full_total:null,contains_estimated_employer_mpf:!!rows.length,
+        people:rows.length?[{employment:employee.employment_id,stores:[store],closed:false,complete:false,missing:['BE04_REVIEW'],
+          employer_mpf_state:'estimated',known_totals:totals,full_source_total:null,rows}]:[]});
+    }
+    if(method==='payroll.preview')return body.employment_id===employee.employment_id&&body.period===sampleMonth?ok(calculation):deny();
     let result;
     if(method==='roster_registration.maintenance_pay'&&body.employment_id===employee.employment_id&&body.reason?.trim())return ok({...profile.pay});
     if(method==='roster_registration.maintain'){

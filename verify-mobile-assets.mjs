@@ -81,6 +81,81 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
           await page.screenshot({ path: join(captures, name + '-店長首頁-390.png'), scale: 'css' });
         }
       }
+      if (role === 'hr' || role === 'store_manager') {
+        const results = await page.evaluate(async () => {
+          const read = (method, query) => fetch('/api/method/webite_hr.'+method+'?'+new URLSearchParams(query));
+          const day = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Hong_Kong'}).format(new Date());
+          const period = day.slice(0,7), company='SYNTHETIC-BE02-A', store='SYNTHETIC-BE02-STORE-1';
+          const [year,month] = period.split('-').map(Number);
+          const monthEnd = new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
+          const query = {company,store,start_on:period+'-01',end_on:monthEnd,group_by:'month'};
+          const catalog=(await (await read('organization.catalog',{})).json()).message;
+          const storeName=catalog.stores.find(row=>row.id===store)?.label;
+          const attendance = (await (await read('attendance.workspace',{company,store,period})).json()).message;
+          const result = (await (await read('costs.query',query)).json()).message;
+          const denied = await read('costs.query',{...query,store:'OUTSIDE-DEMO-SCOPE'});
+          const member={employment_id:'SYNTHETIC-EMP-001',store};
+          const ledger=await read('leave_ledger.query',member);
+          const otherStore=await read('leave_ledger.query',{...member,store:'OUTSIDE-DEMO-SCOPE'});
+          const otherPerson=await read('leave_ledger.query',{...member,employment_id:'OUTSIDE-DEMO-SCOPE'});
+          const entries=ledger.ok?(await ledger.json()).message.history:[];
+          const payroll = await read('payroll.query',{payroll_id:'DEMO-PAYROLL-01'});
+          const closing=await read('costs.workspace',{company,period});
+          const archive=await read('costs.workspace',{company,period:'2000-01'});
+          const snapshot=closing.ok?(await closing.json()).message.snapshot_id:null;
+          const archiveSnapshot=archive.ok?(await archive.json()).message.snapshot_id:null;
+          return {ledger:ledger.status,otherStore:otherStore.status,otherPerson:otherPerson.status,entries:entries.map(row=>row.after),closing:closing.status,snapshot,archiveSnapshot,storeName,denied:denied.status,payroll:payroll.status,days:attendance.employees[0].source.records.length,
+            scopedRows:result.rows.every(row=>row.store===store&&row.employment===member.employment_id),detail:result.rows.length>0,people:result.people.length,salary:result.totals.salary};
+        });
+        assert.equal(results.ledger,role==='hr'?200:403);
+        assert.equal(results.otherStore,403);
+        assert.equal(results.otherPerson,403);
+        assert.deepEqual(results.entries,role==='hr'?['4','150']:[]);
+        assert.equal(results.closing,role==='hr'?200:403);
+        assert.equal(results.snapshot,role==='hr'?'SYNTHETIC-COST':null);
+        assert.equal(results.archiveSnapshot,null);
+        assert.equal(results.storeName,'示例一店');
+        assert.equal(results.denied,403);
+        assert.equal(results.payroll,role==='hr'?200:403);
+        assert.equal(results.days,1);
+        assert.equal(results.scopedRows,true);
+        assert.equal(results.detail,role==='hr');
+        assert.equal(results.people,role==='hr'?1:0);
+        assert.equal(results.salary===null,role==='store_manager');
+      }
+    }
+    for (const section of ['cashier','mpf-followups','payslips']) {
+      const url=new URL(base);
+      url.searchParams.set('role','hr');
+      url.hash='screen/'+section;
+      await page.goto(url.href);
+      await page.reload();
+      if(section==='cashier') {
+        const templates=page.getByRole('navigation',{name:'出糧模板'});
+        await templates.getByText('離職尾糧表',{exact:true}).waitFor();
+        assert.equal(await templates.getByRole('button').count(),4);
+        const employee=page.getByRole('checkbox',{name:'選取 示例員工',exact:true});
+        await employee.waitFor();
+        assert(await employee.isDisabled());
+        await page.getByLabel('出糧月份').selectOption('2020-01');
+        await page.getByText('本期沒有相符的批准薪資。',{exact:true}).waitFor();
+        await templates.getByRole('button',{name:'eMPF 供款表'}).click();
+        await page.getByText('本期沒有可匯出的供款組。',{exact:true}).waitFor();
+      } else if(section==='mpf-followups') {
+        await page.getByRole('button',{name:'查看詳情 示例員工',exact:true}).waitFor();
+        await page.getByLabel('搜尋姓名或工號').fill('DEMO-NO-MATCH');
+        await page.getByText('找不到相符待辦',{exact:true}).waitFor();
+        await page.getByLabel('搜尋姓名或工號').fill('');
+        assert.equal(await page.getByRole('heading',{name:'電子糧單',exact:true}).count(), 0);
+        await page.locator('#mpf-export-tools button').click();
+        await page.locator('#mpf-export-panel').getByText('本期沒有可匯出的供款組。',{exact:true}).waitFor();
+      } else {
+        await page.getByRole('heading',{level:1,name:'電子糧單',exact:true}).waitFor();
+        await page.getByRole('region',{name:'釘釘糧單交付清單'}).getByText('示例員工',{exact:true}).waitFor();
+        await page.getByLabel('付款原月份').selectOption('2020-01');
+        await page.getByText('本期沒有可交付糧單。',{exact:true}).waitFor();
+      }
+      assert.equal(await page.getByText('操作未完成',{exact:true}).count(),0);
     }
     for (const url of cancelledImages) {
       assert.ok(sameSiteAsset(url), name + ' cancelled image outside project');
