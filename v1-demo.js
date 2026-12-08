@@ -297,7 +297,7 @@ export function installDemo(role) {
         if(q.panel==='dingtalk'&&staff===firstStaff)return {employment_id:employee.employment_id,company:employee.company,panel:q.panel,revision,source_version:'demo-'+revision,fields,
           attendance_mapping:{last_sync_at:'2026-12-07T01:02:00Z',attendance_group:'示例全職班次'}};
         if(q.panel==='pay'){
-          fields.salary='••••';fields.allowance='••••';
+          for(const field of ['salary','allowance'])if(fields[field]!=null)fields[field]='••••';
           if(staff===firstStaff)Object.assign(fields,{recorded_total:'••••',recorded_basis:'月薪'});
         }
         return {employment_id:employee.employment_id,company:employee.company,panel:q.panel,revision,source_version:'demo-'+revision,fields,...(q.panel==='contact'?{photo:photoId(staff)?{id:photoId(staff),name:'示例證件照.png'}:null}:{}),...(q.panel==='employment'?{contract_ids:contract?[contract]:[],material_kinds:staff.documents,has_photo:!!photoId(staff)}:{})};
@@ -692,7 +692,7 @@ export function installDemo(role) {
       persist();
       return ok({employment_id:id});
     }
-    if(method==='roster_registration.maintenance_pay'&&rosterEditor&&body.reason?.trim()){
+    if(method==='roster_registration.maintenance_pay'&&rosterEditor){
       const staff=staffById(body.employment_id);
       return staff?ok({...staff.profile.pay,...(staff===firstStaff?{recorded_total:'18600',recorded_basis:'月薪'}:{})}):deny();
     }
@@ -736,10 +736,18 @@ export function installDemo(role) {
       if(item.panel==='employment'&&!ctx.ui_grants.some(g=>g.company===employee.company&&g.store===(item.fields.store??employee.store)&&g.capabilities.includes('employment.change')))return deny();
       if(item.panel==='bank'){
         const f=item.fields,doc=f.document;
-        if(!f.bank_name?.trim()||!f.bank_ac_no?.trim()||!f.account_holder?.trim()||!/^\d{3}$/.test(f.bank_code)||
-          (f.branch_code&&!/^\d{3}$/.test(f.branch_code))||doc?.kind!=='bank'||!doc.data||!['application/pdf','image/jpeg','image/png'].includes(doc.mime))return deny('VALIDATION_ERROR');
-        profile.bank={bank_name:f.bank_name,holder:f.account_holder,account:f.bank_ac_no,status:'verified',bank_code:f.bank_code,branch_code:f.branch_code,
-          verified_on:day(),holder_verified:true,revision:(profile.bank?.revision||0)+1};
+        const fields=Object.entries(f);
+        if(fields.length&&fields.every(([key])=>['bank_name','bank_ac_no'].includes(key))){
+          if(fields.some(([key,value])=>typeof value!=='string'||!value.trim()||value.trim().length>(key==='bank_ac_no'?100:200)))return deny('VALIDATION_ERROR');
+          const {bank_name,account}=profile.bank;
+          const bank=f.bank_name?.trim()??bank_name,number=f.bank_ac_no?.trim()??account;
+          if(bank!==bank_name||number!==account)Object.assign(profile.bank,{bank_name:bank,account:number,status:'unverified',holder_verified:false});
+        }else{
+          if(!f.bank_name?.trim()||!f.bank_ac_no?.trim()||!f.account_holder?.trim()||!/^\d{3}$/.test(f.bank_code)||
+            (f.branch_code&&!/^\d{3}$/.test(f.branch_code))||doc?.kind!=='bank'||!doc.data||!['application/pdf','image/jpeg','image/png'].includes(doc.mime))return deny('VALIDATION_ERROR');
+          profile.bank={bank_name:f.bank_name,holder:f.account_holder,account:f.bank_ac_no,status:'verified',bank_code:f.bank_code,branch_code:f.branch_code,
+            verified_on:day(),holder_verified:true,revision:(profile.bank?.revision||0)+1};
+        }
       }else if(item.panel==='contact'&&item.fields.photo){
         const photo=item.fields.photo;
         if(Object.keys(item.fields).length!==1||photo.kind!=='photo'||!['image/jpeg','image/png'].includes(photo.mime)||!photo.data)return deny('VALIDATION_ERROR');
