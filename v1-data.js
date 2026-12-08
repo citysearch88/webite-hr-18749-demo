@@ -890,7 +890,9 @@ export default {
   "section=attendance": {
    "record_revision": 0,
    "values": {
-    "attendance_deadline_day": 3
+    "attendance_deadline_day": 3,
+    "attendance_remind_manager": true,
+    "attendance_copy_hr": true
    }
   },
   "section=cost": {
