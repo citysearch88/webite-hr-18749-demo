@@ -114,6 +114,7 @@ export function installDemo(role) {
       effective_on:person.start_date,termination_date:person.termination_date},pay:{},bank:{},contact:{},mpf:{},dingtalk:{},other:{}},
       documents:[],contract:null,syntheticIdentity:null};
   });
+  for(const row of [...examples,...registrations])applyEmployment(row.person,row.profile);
   const directory=()=>[firstStaff,...examples,...registrations].filter(({person})=>!(rosterEditor||manager)||inScope(person));
   function bankAccount({person,profile}){
     const revision=profile.bank?.revision||0;
