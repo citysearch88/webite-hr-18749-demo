@@ -132,8 +132,8 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
       await page.reload();
       if(section==='cashier') {
         const templates=page.getByRole('navigation',{name:'出糧模板'});
-        await templates.getByText('離職尾糧表',{exact:true}).waitFor();
-        assert.equal(await templates.getByRole('button').count(),4);
+        await templates.getByRole('button',{name:'離職尾糧表',exact:true}).waitFor();
+        assert.equal(await templates.getByRole('button').count(),5);
         const employee=page.getByRole('checkbox',{name:'選取 示例員工',exact:true});
         await employee.waitFor();
         assert(await employee.isDisabled());
@@ -143,15 +143,17 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         await page.getByText('本期沒有可匯出的供款組。',{exact:true}).waitFor();
       } else if(section==='mpf-followups') {
         await page.getByRole('button',{name:'查看詳情 示例員工',exact:true}).waitFor();
+        await page.getByRole('button',{name:'篩選',exact:true}).click();
         await page.getByLabel('搜尋姓名或工號').fill('DEMO-NO-MATCH');
         await page.getByText('找不到相符待辦',{exact:true}).waitFor();
         await page.getByLabel('搜尋姓名或工號').fill('');
         assert.equal(await page.getByRole('heading',{name:'電子糧單',exact:true}).count(), 0);
-        await page.locator('#mpf-export-tools button').click();
+        await page.getByRole('button',{name:'供款對帳與 eMPF',exact:true}).click();
         await page.locator('#mpf-export-panel').getByText('本期沒有可匯出的供款組。',{exact:true}).waitFor();
       } else {
         await page.getByRole('heading',{level:1,name:'電子糧單',exact:true}).waitFor();
         await page.getByRole('region',{name:'釘釘糧單交付清單'}).getByText('示例員工',{exact:true}).waitFor();
+        await page.getByRole('button',{name:'已選 1 店',exact:true}).click();
         await chooseMonth(page.getByRole('button',{name:'付款原月份',exact:true}),'2020-01');
         await page.getByText('本期沒有可交付糧單。',{exact:true}).waitFor();
       }

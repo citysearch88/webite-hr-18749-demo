@@ -11,7 +11,8 @@ export function installDemo(role) {
   const admin = role === 'super_admin', rosterEditor = hr || admin;
   const now = () => new Date().toISOString();
   const day = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Hong_Kong',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  const actor = 'demo-' + role, settings = samples['business_settings.settings_read'];
+  const actor = 'demo-' + role, settings = structuredClone(samples['business_settings.settings_read']);
+  settings['section=export-templates'] = {record_revision:0,values:{payroll_templates:[]}};
   const ctx = structuredClone(samples['people.context']['']);
   ctx.actor = actor;
   ctx.attendance_store_index = hr;
@@ -397,12 +398,30 @@ export function installDemo(role) {
         if(!hr||!Array.isArray(stores)||!stores.length||!stores.every(id=>ctx.scope_pairs.some(pair=>pair.company===q.company&&pair.store===id)))return;
         const records=q.company===company&&stores.includes(store)&&q.period===sampleMonth?[{
           payment_id:'DEMO-PAY-01',revision:1,period:q.period,company,employment_id:employee.employment_id,display_name:employee.display_name,
+          employee_no:employee.employee_no,employment_type:employee.employment_type,
           source:{payroll_id:'DEMO-PAYROLL-01',approved_version:'DEMO-APPROVAL-01',kind:'monthly',stores:[store],deadline:null},
           bank_version:null,bank_problem:'BANK_ACCOUNT_REQUIRED',source_problem:null,actions:[],attempts:[],issue:null,
           mpf:{submission:null,allocation:null,attempts:[]},documents:[],history:[],
           amounts:{gross:'18200.00',net:'17290.00',employee_mpf:'910.00',employer_mpf:'910.00',items:[]},
           summary:{payment_status:'unpaid',paid:'0.00',remaining:'17290.00',receivable:'0.00',mpf_required:'1820.00',mpf_paid:'0.00',mpf_remaining:'1820.00',mpf_complete:false,payslip_ready:false}
         }]:[];
+        if(records.length) {
+          const original=records[0];
+          original.actions=['payslip'];
+          original.summary.payslip_ready=true;
+          original.payslip_delivery={state:'ready'};
+          for(const [index,state] of ['delivered','failed','hr_delivery'].entries()) {
+            const person=examples[index].person;
+            const record=structuredClone(original);
+            Object.assign(record,{payment_id:'DEMO-PAY-'+String(index+2).padStart(2,'0'),employment_id:person.employment_id,
+              display_name:person.display_name,employee_no:person.employee_no,employment_type:person.employment_type,
+              payslip_delivery:{state,known_not_delivered:state==='failed'}});
+            Object.assign(record.source,{payroll_id:'DEMO-PAYROLL-'+String(index+2).padStart(2,'0'),
+              kind:state==='hr_delivery'?'departure':'monthly',payment_method:['bank_transfer','cash','cheque'][index]});
+            if(index>0)record.bank_problem=null;
+            records.push(record);
+          }
+        }
         const previous=new Date(sampleMonth+'-01T00:00:00Z');previous.setUTCMonth(previous.getUTCMonth()-1);
         if(q.company===company&&stores.includes(store)&&q.period===previous.toISOString().slice(0,7)){
           const prior=structuredClone(read('payments.workspace',{company,store,period:sampleMonth}).records[0]);
@@ -415,7 +434,8 @@ export function installDemo(role) {
         return hr&&ctx.scope_pairs.some(pair=>pair.company===q.company)&&{templates:[
           {template_id:'summary',label:'出糧匯總表',format:'xlsx'},
           {template_id:'bank',label:'銀行過數表',format:'xlsx'},
-          {template_id:'departure',label:'離職尾糧表',format:'xlsx'}
+          {template_id:'departure',label:'離職尾糧表',format:'xlsx'},
+          {template_id:'cash_cheque_receipt',label:'現金／支票簽收表',format:'xlsx'}
         ]};
       case 'personnel_followups.query':
         return hr&&{items:q.kind==='mpf_enrolment'&&!Number(q.offset)?[{
