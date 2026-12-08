@@ -57,8 +57,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         url.hash = 'screen/' + section;
         const label = name + ' ' + role + '/' + section;
         assert.equal((await page.goto(url.href)).status(), 200, label);
-        const expected=role==='super_admin'?'settings-center':section;
-        await page.locator('.app-shell[data-page="'+expected+'"]').waitFor();
+        await page.locator('.app-shell[data-page="'+section+'"]').waitFor();
         if (section==='home' && ['hr','store_manager'].includes(role)) {
           const logo=page.locator('.v1-mobile-brand img:visible');
           await logo.waitFor();
@@ -119,9 +118,9 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         assert.equal(results.payroll,role==='hr'?200:403);
         assert.equal(results.days,1);
         assert.equal(results.scopedRows,true);
-        assert.equal(results.detail,role==='hr');
-        assert.equal(results.people,role==='hr'?1:0);
-        assert.equal(results.salary===null,role==='store_manager');
+        assert.equal(results.detail,true);
+        assert.equal(results.people,1);
+        assert.notEqual(results.salary,null);
       }
     }
     for (const section of ['cashier','mpf-followups','payslips']) {
