@@ -1,3 +1,4 @@
+import {chooseDate} from './verify-picker.mjs'
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
 import {join} from 'node:path'
@@ -23,7 +24,7 @@ try{
   await form.getByLabel('員工工號').fill('DEMO-NEW-1')
   await form.getByLabel('性別').selectOption({index:1})
   for(const name of ['僱主公司','所屬門店／部門','職位','聘用類別'])await form.getByLabel(name).selectOption({index:1})
-  await form.getByLabel('入職日期').fill('2026-01-01')
+  await chooseDate(form.getByRole('button',{name:'入職日期',exact:true}),'2026-01-01')
   await form.locator('.task-surface-body').evaluate(el=>{document.activeElement.blur();el.scrollTop=0})
   if(width===390){
    await form.getByRole('button',{name:'取消',exact:true}).click()

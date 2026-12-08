@@ -1,3 +1,4 @@
+import {chooseMonth} from './verify-picker.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -136,7 +137,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         const employee=page.getByRole('checkbox',{name:'選取 示例員工',exact:true});
         await employee.waitFor();
         assert(await employee.isDisabled());
-        await page.getByLabel('出糧月份').selectOption('2020-01');
+        await chooseMonth(page.getByRole('button',{name:'出糧月份',exact:true}),'2020-01');
         await page.getByText('本期沒有相符的批准薪資。',{exact:true}).waitFor();
         await templates.getByRole('button',{name:'eMPF 供款表'}).click();
         await page.getByText('本期沒有可匯出的供款組。',{exact:true}).waitFor();
@@ -151,7 +152,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
       } else {
         await page.getByRole('heading',{level:1,name:'電子糧單',exact:true}).waitFor();
         await page.getByRole('region',{name:'釘釘糧單交付清單'}).getByText('示例員工',{exact:true}).waitFor();
-        await page.getByLabel('付款原月份').selectOption('2020-01');
+        await chooseMonth(page.getByRole('button',{name:'付款原月份',exact:true}),'2020-01');
         await page.getByText('本期沒有可交付糧單。',{exact:true}).waitFor();
       }
       assert.equal(await page.getByText('操作未完成',{exact:true}).count(),0);
