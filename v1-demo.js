@@ -58,9 +58,9 @@ export function installDemo(role) {
     employment: {company,store,position:employee.position,employment_type:employee.employment_type,effective_on:employee.start_date,termination_date:null,last_work_on:null},
     pay: {pay_basis:'monthly',salary:'18200',allowance:'0',daily_net_hours:'8',daily_rest_hours:'1',effective_on:employee.start_date,evidence_ref:'示例待遇'},
     dingtalk: {organization_id:'DEMO-ORG',hk_userid:'DEMO-HK-001',zh_userid:null,evidence_ref:'示例綁定'},
-    bank: {status:'verified',account:'DEMO-ACCOUNT',bank_name:'示例銀行',revision:1,holder:'DEMO ACCOUNT',bank_code:'004',branch_code:'081',verified_on:'2026-01-02'},
+    bank: {status:'verified',account:'000000120001',bank_name:'示例銀行',revision:1,holder:'DEMO ACCOUNT',bank_code:'004',branch_code:'081',verified_on:'2026-01-02'},
     mpf: {plan:'DEMO-MPF',member_status:'E',document_type:'HKID',effective_on:employee.start_date,evidence_ref:'示例計劃'},
-    contact: {document_last4:'0001',email:'demo@example.invalid'}
+    contact: {document_last4:'0001',identity:'DEMO-ID-001',email:'demo@example.invalid'}
   };
   profile.other ??= {};
   const headers=samples['roster_registration.context'][''].headers;
@@ -290,15 +290,14 @@ export function installDemo(role) {
             fields:Object.fromEntries(visible.map(f=>[f.key,profile.other[f.key]??'']))};
         }
         if(q.panel==='bank'){
-          fields.account=fields.account?.slice(-4)??null;fields.account_holder=fields.holder;
+          fields.account=fields.account??null;fields.account_holder=fields.holder;
           delete fields.holder;
         }
         if(q.panel==='mpf'&&staff===firstStaff)Object.assign(fields,{day_30:'2026-01-30',day_60:'2026-03-01',first_due_on:'2026-04-10'});
         if(q.panel==='dingtalk'&&staff===firstStaff)return {employment_id:employee.employment_id,company:employee.company,panel:q.panel,revision,source_version:'demo-'+revision,fields,
           attendance_mapping:{last_sync_at:'2026-12-07T01:02:00Z',attendance_group:'示例全職班次'}};
         if(q.panel==='pay'){
-          for(const field of ['salary','allowance'])if(fields[field]!=null)fields[field]='••••';
-          if(staff===firstStaff)Object.assign(fields,{recorded_total:'••••',recorded_basis:'月薪'});
+          if(staff===firstStaff)Object.assign(fields,{recorded_total:'18600',recorded_basis:'月薪'});
         }
         return {employment_id:employee.employment_id,company:employee.company,panel:q.panel,revision,source_version:'demo-'+revision,fields,...(q.panel==='contact'?{photo:photoId(staff)?{id:photoId(staff),name:'示例證件照.png'}:null}:{}),...(q.panel==='employment'?{contract_ids:contract?[contract]:[],material_kinds:staff.documents,has_photo:!!photoId(staff)}:{})};
       }
@@ -308,7 +307,7 @@ export function installDemo(role) {
         const records=directory().filter(({person})=>(!manager||person.state==='active'&&inScope(person))&&
           (!q.company||q.company===person.company)&&(!q.store||q.store===person.store)&&(!q.employment_id||q.employment_id===person.employment_id))
           .map(({person,profile})=>{
-            if(!q.employment_id&&rosterEditor&&person===firstStaff.person)return {...person,recorded_salary_rank:1,
+            if(!q.employment_id&&rosterEditor&&person===firstStaff.person)return {...person,recorded_salary_rank:1,recorded_salary_total:'18600',
               roster_followups:person.state==='active'?[{entry_id:person.employment_id,kind:'contract',due_on:new Date(Date.parse(day())+12*86400000).toISOString().slice(0,10),days:12,overdue:false}]:[]};
             if(!q.employment_id||!profile.pay?.salary||!(rosterEditor||manager&&ctx.ui_grants.some(g=>g.company===person.company&&g.store===person.store&&g.capabilities.includes('employee.payroll.home'))))return person;
             const {pay_basis,salary,allowance,effective_on}=profile.pay;
@@ -741,7 +740,9 @@ export function installDemo(role) {
           if(fields.some(([key,value])=>typeof value!=='string'||!value.trim()||value.trim().length>(key==='bank_ac_no'?100:200)))return deny('VALIDATION_ERROR');
           const {bank_name,account}=profile.bank;
           const bank=f.bank_name?.trim()??bank_name,number=f.bank_ac_no?.trim()??account;
-          if(bank!==bank_name||number!==account)Object.assign(profile.bank,{bank_name:bank,account:number,status:'unverified',holder_verified:false});
+          if(!bank||!/^[0-9]{1,100}$/.test(number?.replace(/[ -]/g,'')??''))return deny('VALIDATION_ERROR');
+          if(bank!==bank_name||number!==account)Object.assign(profile.bank,{bank_name:bank,account:number,status:'verified',holder_verified:true,
+            verified_on:day(),revision:(profile.bank.revision||0)+1});
         }else{
           if(!f.bank_name?.trim()||!f.bank_ac_no?.trim()||!f.account_holder?.trim()||!/^\d{3}$/.test(f.bank_code)||
             (f.branch_code&&!/^\d{3}$/.test(f.branch_code))||doc?.kind!=='bank'||!doc.data||!['application/pdf','image/jpeg','image/png'].includes(doc.mime))return deny('VALIDATION_ERROR');
