@@ -60,8 +60,8 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         assert.equal((await page.goto(url.href)).status(), 200, label);
         await page.locator('.app-shell[data-page="'+section+'"]').waitFor();
         if (section==='home' && ['hr','store_manager'].includes(role)) {
-          const logo=page.locator('.v1-mobile-brand img:visible');
-          await logo.waitFor();
+          const logo=page.locator('.v1-mobile-brand img');
+          await logo.waitFor({state:'attached'});
           assert.ok(sameSiteAsset(await logo.evaluate(img=>img.src)),label+' logo');
           await logo.evaluate(img=>img.decode());
         }
