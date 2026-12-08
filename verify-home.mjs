@@ -6,7 +6,7 @@ const browser=await chromium.launch({channel:'chrome'})
 try{
  for(const [width,height] of [[1440,900],[390,844]]){
   for(const [index,role] of ['hr','store_manager','super_admin'].entries()){
-   const page=await browser.newPage({viewport:{width,height}})
+   const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'})
    page.setDefaultTimeout(8000)
    await page.goto(process.env.DEMO_URL+'?role='+role+'#screen/home')
    const home=page.locator(role==='super_admin'?'.management-home':'.v1-home')
@@ -15,8 +15,13 @@ try{
     const counts=await home.locator('.admin-overview dd').allTextContents()
     assert.deepEqual(counts.map(t=>t.trim()),['7 個','1 宗','服務可用'])
    }else if(role==='hr'){
-    await home.getByRole('button',{name:'刷新'}).waitFor()
+    assert.equal(await home.getByRole('button',{name:'刷新',exact:true}).count(),0)
     await home.locator('.hr-pay-summary>strong').getByText(/HK\$/).waitFor()
+    assert.equal(await home.locator('.hr-pay-summary dt:visible').count(),width===390?3:4)
+    if(width===1440){
+     assert.ok(await home.locator('.hr-store-list>button').count()>0)
+     assert.equal(await home.locator('.hr-review-progress progress').getAttribute('max'),String(await home.locator('.hr-store-list>button').count()))
+    }
    }else{
     await home.getByRole('group',{name:'人力成本週期'}).waitFor()
     await home.locator('.daily-bars button:enabled').first().waitFor()

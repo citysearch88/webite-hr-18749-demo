@@ -50,7 +50,7 @@
     },
   };
   const requested = new URLSearchParams(location.search).get('role');
-  const role = Object.hasOwn(profiles, requested) ? requested : 'hr';
+  const role = ['super_admin','hr','store_manager'].includes(requested) ? requested : 'hr';
   const profile = profiles[role];
   const stores = allStores.slice(0, profile.storeCount);
   const storeIds = stores.map(store => store.store_id);
@@ -81,7 +81,8 @@
     const placeBanner = () => mobile.matches ? app.after(banner) : app.before(banner);
     placeBanner();
     mobile.addEventListener('change', placeBanner);
-    for (const [id, { label }] of Object.entries(profiles)) {
+    for (const id of ['super_admin','hr','store_manager']) {
+      const {label}=profiles[id];
       const link = document.createElement('a');
       link.href = `?role=${id}#screen/home`;
       link.textContent = label;

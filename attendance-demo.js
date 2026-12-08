@@ -1,6 +1,6 @@
 import {rosterExport} from './roster-export.js';
 
-export function attendanceDemo({company,store,staff,today,role,actor,saved,leaveTypes,persist,ok,deny}) {
+export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,saved,leaveTypes,persist,ok,deny}) {
   const manager=role==='store_manager', reviewer=role==='hr';
   const month=today.slice(0,7);
   const state=saved.attendanceDemo??={months:{},history:{},reviews:{},receipts:{}};
@@ -61,7 +61,14 @@ export function attendanceDemo({company,store,staff,today,role,actor,saved,leave
           source:{period:{start_on:q.period+'-01',end_on:d.scope.work_day},records:[d],missing:[]}};
       })};
     }
-    if(method==='attendance.review_store_index'&&reviewer)return {period:q.period,stores:days(q.period).length?[{company,store,state:'submitted',people:staff.length,blockers:days(q.period).filter(d=>!d.adopted).length}]:[]};
+    if(method==='attendance.review_store_index'&&reviewer){
+      const records=days(q.period);
+      return {period:q.period,stores:scopePairs.map(pair=>{
+        const primary=pair.company===company&&pair.store===store;
+        return {...pair,state:primary&&records.length?(records.every(d=>d.review_state==='passed')?'completed':'submitted'):'open',
+          people:primary?records.length:0,blockers:primary?records.filter(d=>!d.adopted).length:0};
+      })};
+    }
     if(method==='attendance.query'){const d=findDay(q.day_id);return d&&view(d)}
     if(method==='attendance.lookup')return receipts[q.idempotency_key]?{state:'committed',receipt:receipts[q.idempotency_key]}:{state:'unknown'};
     if(method==='leave_ledger.query'&&reviewer&&q.store===store&&member(q.employment_id))return ledger(q.employment_id);

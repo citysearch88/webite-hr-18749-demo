@@ -1,4 +1,4 @@
-import {attendanceDemo} from './attendance-demo.js?v=f06042a224e5';
+import {attendanceDemo} from './attendance-demo.js?v=0b555f0e46a4';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
 
@@ -225,7 +225,7 @@ export function installDemo(role) {
   }
   const otherStore=demoScopes.find(pair=>pair.company===company&&pair.store!==store).store;
   const guest={...employee,employment_id:'DEMO-ATT-GUEST',person_id:'DEMO-ATT-PERSON',employee_no:'DEMO-ATR',display_name:'示例支援同事',store:otherStore};
-  const attendance=attendanceDemo({company,store,staff:[employee,...examples.map(row=>row.person),guest].filter(p=>p.state==='active'),
+  const attendance=attendanceDemo({company,store,scopePairs:ctx.scope_pairs.filter(pair=>catalog.stores.some(s=>s.id===pair.store&&s.kind!=='office')),staff:[employee,...examples.map(row=>row.person),guest].filter(p=>p.state==='active'),
     today:workDay,role,actor,saved,persist,ok,deny,leaveTypes:()=>(saved['leave:'+company]||samples['attendance.leave_type_list']['company='+company]).items});
   const payroll = {company,store,period:sampleMonth,employment_id:employee.employment_id,employee_no:employee.employee_no,
     display_name:employee.display_name,payroll_id:'DEMO-PAYROLL-01',kind:'monthly',revision:1,stage:'approved',
@@ -379,6 +379,12 @@ export function installDemo(role) {
           amounts:{gross:'18200.00',net:'17290.00',employee_mpf:'910.00',employer_mpf:'910.00',items:[]},
           summary:{payment_status:'unpaid',paid:'0.00',remaining:'17290.00',receivable:'0.00',mpf_required:'1820.00',mpf_paid:'0.00',mpf_remaining:'1820.00',mpf_complete:false,payslip_ready:false}
         }]:[];
+        const previous=new Date(sampleMonth+'-01T00:00:00Z');previous.setUTCMonth(previous.getUTCMonth()-1);
+        if(q.company===company&&stores.includes(store)&&q.period===previous.toISOString().slice(0,7)){
+          const prior=structuredClone(read('payments.workspace',{company,store,period:sampleMonth}).records[0]);
+          prior.payment_id='DEMO-PAID-PREV';prior.period=q.period;prior.source.payroll_id='DEMO-PREV-PAYROLL';
+          prior.summary={...prior.summary,payment_status:'paid',paid:prior.amounts.net,remaining:'0.00'};records.push(prior);
+        }
         return {...emptyPage,company:q.company,period:q.period,store:q.store??null,stores,count:records.length,records,available:[]};
       }
       case 'payroll_payment_export.templates':

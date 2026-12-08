@@ -7,7 +7,7 @@ const folder=process.env.DEMO_SCREENSHOTS
 if(folder)await mkdir(folder,{recursive:true})
 try{
  for(const [width,height] of [[1440,900],[390,844]])for(const role of ['hr','super_admin']){
-  const mobile=width===390,p=await b.newPage({viewport:{width,height}})
+  const mobile=width===390,p=await b.newPage({viewport:{width,height},reducedMotion:'reduce'})
   p.setDefaultTimeout(6000)
   const go=screen=>p.goto(process.env.DEMO_URL+'?role='+role+'#screen/'+screen)
   const shot=async id=>{
@@ -22,23 +22,23 @@ try{
    const pay=p.locator('.phase1-roster-table tbody .numeric button').first()
    await pay.getByText('••••••',{exact:true}).waitFor()
    await pay.click()
-   await pay.getByText('18,600.00',{exact:true}).waitFor()
+   await pay.getByText('HK$ 18,600.00',{exact:true}).waitFor()
    await pay.click()
    await pay.getByText('••••••',{exact:true}).waitFor()
   }
   await shot(mobile?'R-M01':'R-D01')
   if(!mobile){
    await p.locator('.phase1-roster-table').getByText('合約到期 12 天',{exact:true}).waitFor()
-   await p.locator('.roster-more-filters summary:visible').click()
+   await p.getByRole('button',{name:'其他',exact:true}).click()
    const visa=p.getByRole('button',{name:'簽證到期',exact:true})
    await visa.click()
    assert.equal(await row.count(),0)
    await visa.click()
    await row.waitFor()
-   await p.locator('.roster-more-filters summary:visible').click()
+   await p.getByRole('button',{name:'其他',exact:true}).click()
   }
-  await p.getByRole('button',{name:mobile?'篩選':'65 欄篩選',exact:true}).first().click()
-  await p.getByRole('heading',{name:mobile?'排序與進階篩選':'65 欄多維篩選',exact:true}).waitFor()
+  await p.getByRole('button',{name:mobile?'篩選':'其他',exact:true}).first().click()
+  await p.getByRole('heading',{name:mobile?'排序與進階篩選':'其他條件篩選',exact:true}).waitFor()
   await shot(mobile?'R-M02':'R-D02')
   await p.reload()
   await row.click()
