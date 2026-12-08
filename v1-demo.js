@@ -67,7 +67,16 @@ export function installDemo(role) {
   const layout=saved.rosterLayout ??= {revision:0,fields:originalColumns.map(([key,group,kind,core],i)=>({
     key,group,kind,core,label:headers[i],options:[],visible:true
   }))};
-  const catalog=samples['organization.catalog'][''];
+  const catalog=structuredClone(samples['organization.catalog']['']);
+  if(rosterEditor)for(const employer of catalog.companies.filter(row=>row.active)){
+    const grant=ctx.ui_grants.find(g=>g.company===employer.id&&g.capabilities.includes('employment.change'));
+    if(!grant)continue;
+    const office=employer.id+'-OFFICE';
+    catalog.stores.push({id:office,label:'辦公室',kind:'office',active:true,revision:1});
+    catalog.company_stores.push({company:employer.id,store:office,active:true,revision:1});
+    ctx.scope_pairs.push({company:employer.id,store:office,can_read:true,can_publish:false});
+    ctx.ui_grants.push({...grant,store:office,capabilities:['employment.change','employment.read']});
+  }
   function cell(index,employee,profile){
     const facts={0:employee.state==='ended'?'離職':employee.state==='active'?'在職':'待入職',4:employee.employee_no,5:employee.display_name,
       10:catalog.stores.find(row=>row.id===employee.store)?.label??employee.store,11:employee.position,12:employee.start_date,24:employee.employment_type==='Part-time'?'兼職':'全職',25:catalog.companies.find(row=>row.id===employee.company)?.label??employee.company,39:employee.employment_id==='SYNTHETIC-EMP-001'?'DEMO-ID-001':'',53:employee.employee_no,
@@ -269,6 +278,7 @@ export function installDemo(role) {
         return {employment_id:employee.employment_id,company:employee.company,panel:q.panel,revision,source_version:'demo-'+revision,fields,...(q.panel==='contact'?{photo:photoId(staff)?{id:photoId(staff),name:'示例證件照.png'}:null}:{}),...(q.panel==='employment'?{contract_ids:contract?[contract]:[]}:{})};
       }
       case 'people.context': return ctx;
+      case 'organization.catalog': return catalog;
       case 'people.workspace': case 'people.query': {
         const records=directory().filter(({person})=>(!manager||person.state==='active'&&inScope(person))&&
           (!q.company||q.company===person.company)&&(!q.store||q.store===person.store)&&(!q.employment_id||q.employment_id===person.employment_id))
@@ -692,6 +702,7 @@ export function installDemo(role) {
       if(item.panel==='other'&&Object.keys(item.fields).some(key=>!layout.fields.some(f=>f.key===key&&f.visible
           &&(key.startsWith('custom-')||otherColumns.includes(Number(key.slice(7)))))))return deny('VALIDATION_ERROR');
       const {person:employee,profile}=staff;
+      if(item.panel==='employment'&&!ctx.ui_grants.some(g=>g.company===employee.company&&g.store===item.fields.store&&g.capabilities.includes('employment.change')))return deny();
       if(item.panel==='bank'){
         const f=item.fields,doc=f.document;
         if(!f.bank_name?.trim()||!f.bank_ac_no?.trim()||!f.account_holder?.trim()||!/^\d{3}$/.test(f.bank_code)||
