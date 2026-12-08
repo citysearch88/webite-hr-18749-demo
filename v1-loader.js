@@ -14,4 +14,4 @@ if (native) {
   const {installDemo} = await import('./v1-demo.js?v=0262f2e8a766');
   installDemo(role);
 }
-await import(asset + (native ? 'workspace-c864722e0459.js' : 'legacy-ea53729a2413.js'));
+await import(asset + (native ? 'workspace-c8c37bfd219f.js' : 'legacy-ea53729a2413.js'));
