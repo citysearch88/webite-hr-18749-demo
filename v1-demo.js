@@ -84,8 +84,8 @@ export function installDemo(role) {
     return profile.other['column_'+index]??facts[index]??'';
   }
   function applyEmployment(employee,profile) {
-    const {company,store,position,employment_type,termination_date}=profile.employment;
-    Object.assign(employee,{company,store,position,employment_type,termination_date,state:termination_date&&termination_date<=day()?'ended':employee.start_date>day()?'pending':'active'});
+    const {company,store,position,employment_type,termination_date,start_date=employee.start_date}=profile.employment;
+    Object.assign(employee,{company,store,position,employment_type,start_date,termination_date,state:termination_date&&termination_date<=day()?'ended':start_date>day()?'pending':'active'});
   }
   applyEmployment(employee,profile);
   const exportRequests=saved.exportRequests??=[];
@@ -236,6 +236,30 @@ export function installDemo(role) {
     remaining_to_pay:'17290.00',employer_mpf:'910.00',employer_mpf_estimate:null,
     items:[{code:'base',direction:'earning',amount:'18200.00'},{code:'employee_mpf',direction:'deduction',amount:'910.00'}]};
   const inScope = q => ctx.scope_pairs.some(pair=>pair.company===q.company&&pair.store===q.store);
+  // A separate synthetic requester keeps the normal manager's practice workflow available.
+  if(!saved.employeeReviewExamples){
+    saved.employeeReviewExamples=true;
+    const requestedAt=now();
+    for(const [suffix,item,state,purpose] of [
+      ['CONTRACT','contract','pending','核對試用期屆滿日期與合約列明的加班補貼，安排下週門市更表。'],
+      ['IDENTITY','identity','approved','按現場緊急聯絡需要查閱已授權資料。'],
+    ]){
+      const selection=protectedItems(firstStaff).find(entry=>entry.item===item);
+      const entry={id:'SYNTHETIC-REVIEW-'+suffix,revision:state==='approved'?2:1,requester:'示例組長',
+        selection,employee_name:employee.display_name,employee_no:employee.employee_no,state,purpose,source_version:accessVersion(selection),
+        history:[{action:'request',actor:'示例組長',at:requestedAt,note:purpose}]};
+      if(state==='approved'){
+        entry.expires_at=new Date(Date.now()+278000).toISOString();
+        entry.history.push({action:'approved',at:requestedAt,actor:'示例審核人員',note:'核對工作用途'});
+      }
+      sensitiveRequests.push(entry);
+    }
+    exportRequests.push({request_id:'SYNTHETIC-EXPORT-REVIEW',state:'pending',revision:1,requester:'示例組長',
+      store,selection:{employee_ids:directory().filter(({person})=>person.state==='active').slice(0,4).map(({person})=>person.employment_id),
+       fields:['employee_no','display_name','store']},source_version:exportVersion(),purpose:'消防演習與食安點名核對，僅需基本名冊欄位。',
+      history:[{action:'request',at:requestedAt,actor:'示例組長',note:'核對門店點名表'}]});
+    persist();
+  }
   const emptyPage = {count:0,limit:100,offset:0};
   function read(method,q,params) {
     switch (method) {
@@ -276,7 +300,7 @@ export function installDemo(role) {
           fields.salary='••••';fields.allowance='••••';
           if(staff===firstStaff)Object.assign(fields,{recorded_total:'••••',recorded_basis:'月薪'});
         }
-        return {employment_id:employee.employment_id,company:employee.company,panel:q.panel,revision,source_version:'demo-'+revision,fields,...(q.panel==='contact'?{photo:photoId(staff)?{id:photoId(staff),name:'示例證件照.png'}:null}:{}),...(q.panel==='employment'?{contract_ids:contract?[contract]:[]}:{})};
+        return {employment_id:employee.employment_id,company:employee.company,panel:q.panel,revision,source_version:'demo-'+revision,fields,...(q.panel==='contact'?{photo:photoId(staff)?{id:photoId(staff),name:'示例證件照.png'}:null}:{}),...(q.panel==='employment'?{contract_ids:contract?[contract]:[],material_kinds:staff.documents,has_photo:!!photoId(staff)}:{})};
       }
       case 'people.context': return ctx;
       case 'organization.catalog': return catalog;
@@ -351,7 +375,7 @@ export function installDemo(role) {
         return {...accessSettings(),items:protectedItems(staff).map(selection=>({selection,available:staff.documents?.includes(selection.item)===true}))};
       }
       case 'sensitive_access.context': return accessSettings();
-      case 'sensitive_access.query': return {requests:sensitiveRequests.filter(r=>accessible(r)&&(!q.request_id||r.id===q.request_id)).map(r=>({...r,state:accessState(r)})),next_after:null};
+      case 'sensitive_access.query': return {requests:sensitiveRequests.filter(r=>accessible(r)&&(!q.request_id||r.id===q.request_id)).map(r=>({...r,store:staffById(r.selection.target_id)?.person.store??store,state:accessState(r)})),next_after:null};
       case 'roster_control.requests': return {requests:exportRequests.filter(r=>accessible(r)&&(!q.request_id||q.request_id===r.request_id)).map(r=>({...r,state:exportState(r)})),next_after:null};
       case 'attendance.workspace':
         if(inScope(q)&&(q.company!==company||q.store!==store))return {...q,as_of:workDay,read_version:'empty',employees:[]};
@@ -408,8 +432,8 @@ export function installDemo(role) {
         return rosterEditor&&q.record_id===restrictionId&&{revision:restriction.revision,summary:restriction.summary,can_verify:restriction.state==='active'};
       case 'restrictions.query': {
         const row={id:restrictionId,name:'示例離職員工',identity:'••••0021',company,store,company_label:'示例公司',store_label:'示例門店',
-          listed_on:restriction.listed_on,expires_on:restriction.expires_on,state:restriction.expires_on<day()?'expired':restriction.state,can_request_reason:activeRestriction()};
-        const former={...row,id:'SYNTHETIC-RELEASED',name:'示例已解除人員',state:'released',can_request_reason:false};
+          source_summary:rosterEditor?'已完成人員身份核對':undefined,listed_on:restriction.listed_on,expires_on:restriction.expires_on,state:restriction.expires_on<day()?'expired':restriction.state,can_request_reason:activeRestriction()};
+        const former={...row,id:'SYNTHETIC-RELEASED',name:'示例已解除人員',source_summary:'完成核對，已解除限制',state:'released',can_request_reason:false};
         const rows=rosterEditor?[row,former].map(r=>({...r,can_manage:r.id===restrictionId&&r.state==='active',subject:{origin_kind:'former_employee',origin_date:r.listed_on,employment_id:null}})):
           manager&&row.state==='active'?[row]:[];
         return {records:rows.filter(r=>!q.record_id||q.record_id===r.id).slice(Number(q.offset)||0,(Number(q.offset)||0)+(Number(q.limit)||100))};
@@ -709,7 +733,7 @@ export function installDemo(role) {
       if(item.panel==='other'&&Object.keys(item.fields).some(key=>!layout.fields.some(f=>f.key===key&&f.visible
           &&(key.startsWith('custom-')||otherColumns.includes(Number(key.slice(7)))))))return deny('VALIDATION_ERROR');
       const {person:employee,profile}=staff;
-      if(item.panel==='employment'&&!ctx.ui_grants.some(g=>g.company===employee.company&&g.store===item.fields.store&&g.capabilities.includes('employment.change')))return deny();
+      if(item.panel==='employment'&&!ctx.ui_grants.some(g=>g.company===employee.company&&g.store===(item.fields.store??employee.store)&&g.capabilities.includes('employment.change')))return deny();
       if(item.panel==='bank'){
         const f=item.fields,doc=f.document;
         if(!f.bank_name?.trim()||!f.bank_ac_no?.trim()||!f.account_holder?.trim()||!/^\d{3}$/.test(f.bank_code)||

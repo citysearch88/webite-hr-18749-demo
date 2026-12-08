@@ -3,7 +3,7 @@ const native = ['hr','store_manager','super_admin'].includes(role);
 const asset = './assets/webite_hr/workspace/assets/';
 const style = document.createElement('link');
 style.rel = 'stylesheet';
-style.href = asset + (native ? 'workspace-e2c8687464d7.css' : 'legacy-0c3d3b126170.css');
+style.href = asset + (native ? 'workspace-f50198f7f8f6.css' : 'legacy-0c3d3b126170.css');
 document.head.append(style);
 if (!native) {
   const controls = style.cloneNode();
@@ -11,7 +11,7 @@ if (!native) {
   document.head.append(controls);
 }
 if (native) {
-  const {installDemo} = await import('./v1-demo.js?v=e1490c208494');
+  const {installDemo} = await import('./v1-demo.js?v=0f022fcf9279');
   installDemo(role);
 }
-await import(asset + (native ? 'workspace-0bd8367f17be.js' : 'legacy-ea53729a2413.js'));
+await import(asset + (native ? 'workspace-7568690f6ec2.js' : 'legacy-ea53729a2413.js'));
