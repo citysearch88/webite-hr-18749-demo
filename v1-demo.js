@@ -548,8 +548,14 @@ export function installDemo(role) {
           full_total:totals?.total??null,totals,series:[...groups].map(([key,items])=>({key,...amounts(items)})),rows:[],people:[],
           updates:totals?[{period:sampleMonth,state:'current',as_of:now()}]:[],missing:[],contains_estimated_employer_mpf:!!totals};
         if((hr||ownEmployee)&&totals){
-          result.rows=rows.map(row=>({...row,store,employment:employee.employment_id}));
-          result.people=[{employment:employee.employment_id,display_name:employee.display_name,employment_type:employee.employment_type,position:employee.position,ordinary_schedule:{
+          result.rows=rows.map(row=>{
+            const overtime=row.day===workDay?6000:0;
+            const items=[{code:'base',cents:row.salary_cents-overtime,basis:employee.employment_type==='Part-time'?'hourly':'monthly'}];
+            if(overtime)items.push({code:'overtime_pay',cents:overtime,payable_minutes:'60'});
+            items.push({code:'employer_mpf',cents:row.mpf_cents});
+            return {...row,store,employment:employee.employment_id,items};
+          });
+          result.people=[{employment:employee.employment_id,display_name:employee.display_name,employment_type:employee.employment_type,position:employee.position,employer_mpf_rate:5,ordinary_schedule:{
             source_state:'ready',days:rows.map(row=>({day:row.day,store,stage:'adopted',amount:(row.salary_cents/100).toFixed(2),
               planned_amount:null,minutes:480,original_work_store:true,reason:row.day===workDay?'COST_ATTENDANCE_ADOPTION_REVIEW_REQUIRED':null,retained:row.day===workDay}))}}];
         }
