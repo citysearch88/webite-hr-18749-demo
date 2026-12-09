@@ -104,7 +104,8 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
           const archive=await read('costs.workspace',{company,period:'2000-01'});
           const snapshot=closing.ok?(await closing.json()).message.snapshot_id:null;
           const archiveSnapshot=archive.ok?(await archive.json()).message.snapshot_id:null;
-          return {ledger:ledger.status,otherStore:otherStore.status,otherPerson:otherPerson.status,entries:entries.map(row=>row.after),closing:closing.status,snapshot,archiveSnapshot,storeName,denied:denied.status,payroll:payroll.status,days:attendance.employees[0].source.records.length,
+          const workDays=attendance.employees[0].source.records.map(row=>row.scope.work_day);
+          return {day,workDays,ledger:ledger.status,otherStore:otherStore.status,otherPerson:otherPerson.status,entries:entries.map(row=>row.after),closing:closing.status,snapshot,archiveSnapshot,storeName,denied:denied.status,payroll:payroll.status,
             scopedRows:result.rows.every(row=>row.store===store&&row.employment===member.employment_id),detail:result.rows.length>0,people:result.people.length,salary:result.totals.salary};
         });
         assert.equal(results.ledger,role==='hr'?200:403);
@@ -117,7 +118,10 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         assert.equal(results.storeName,'示例一店');
         assert.equal(results.denied,403);
         assert.equal(results.payroll,role==='hr'?200:403);
-        assert.equal(results.days,1);
+        const expectedDays = [results.day];
+        const dayOfMonth = Number(results.day.slice(8));
+        if (dayOfMonth > 2) expectedDays.push(results.day.slice(0, 8) + String(dayOfMonth - 1).padStart(2, '0'));
+        assert.deepEqual(results.workDays, expectedDays);
         assert.equal(results.scopedRows,true);
         assert.equal(results.detail,true);
         assert.equal(results.people,1);
