@@ -216,6 +216,7 @@ export function installDemo(role) {
   }
   const lineHistory=saved.attendanceLineHistory??=[];
   const linePreviews=new Map();
+  const payslipPreviews=new Map(),submittedDemoPayslips=new Set();
   const demoScopes=samples['people.context'][''].scope_pairs;
   if(!lineHistory.length)demoScopes.slice(0,3).forEach((pair,i)=>lineHistory.push({company:pair.company,
     line:{line_id:'demo-line-'+i,name:['餐飲門店線','校園服務線','辦公室線'][i],mode:['monthly','quarterly','none'][i],
@@ -405,6 +406,7 @@ export function installDemo(role) {
           payment_followup:{state:'current',payment_id:payment.payment_id,revision:payment.revision,
             net:payment.amounts.net,paid:payment.summary.paid,remaining:payment.summary.remaining,receivable:payment.summary.receivable}};
       }
+      case 'payslips.query': return hr&&payslipPreviews.get(q.batch_id);
       case 'payments.workspace': {
         const stores=q.stores?JSON.parse(q.stores):[q.store];
         if(!hr||!Array.isArray(stores)||!stores.length||!stores.every(id=>ctx.scope_pairs.some(pair=>pair.company===q.company&&pair.store===id)))return;
@@ -421,7 +423,7 @@ export function installDemo(role) {
           const original=records[0];
           original.actions=['payslip'];
           original.summary.payslip_ready=true;
-          original.payslip_delivery={state:'ready'};
+          original.payslip_delivery={state:submittedDemoPayslips.has(original.payment_id)?'accepted':'ready'};
           for(const [index,state] of ['delivered','failed','hr_delivery'].entries()) {
             const person=examples[index].person;
             const record=structuredClone(original);
@@ -631,6 +633,27 @@ export function installDemo(role) {
           employer_mpf_state:'estimated',known_totals:totals,full_source_total:null,rows}]:[]});
     }
     if(method==='payroll.preview')return body.employment_id===employee.employment_id&&body.period===sampleMonth?ok(calculation):deny();
+    if(method==='payslips.command'&&body.action==='preview'){
+      if(!hr||!key||body.company!==company||!Array.isArray(body.content?.payment_ids))return deny();
+      const selected=new Set(body.content.payment_ids);
+      const rows=read('payments.workspace',{company,store,period:sampleMonth}).records
+        .filter(row=>selected.has(row.payment_id)&&row.payslip_delivery.state==='ready');
+      if(!rows.length||rows.length!==selected.size)return deny();
+      const batch_id='DEMO-SLIPS-'+crypto.randomUUID();
+      const items=rows.map(row=>({payment_id:row.payment_id,state:'ready',
+        document:{name:'demo-payslip.pdf',version:1,hash:'a'.repeat(64)},
+        binding:{external_user_id:'demo-dingtalk-'+row.employee_no}}));
+      payslipPreviews.set(batch_id,{batch_id,revision:1,stage:'previewed',preview_version:batch_id,items,jobs:{}});
+      const result={batch_id};receipts.set(key,result);return ok(result);
+    }
+    if(method==='payslips.command'&&body.action==='send'){
+      const batch=payslipPreviews.get(body.case_id);
+      if(!hr||!key||batch?.stage!=='previewed'||body.expected_revision!==batch.revision||
+         body.content?.preview_version!==batch.preview_version||batch.items.some(item=>submittedDemoPayslips.has(item.payment_id)))return deny();
+      batch.stage='sent';batch.revision++;
+      for(const item of batch.items){item.state='accepted';submittedDemoPayslips.add(item.payment_id)}
+      const result={batch_id:batch.batch_id};receipts.set(key,result);return ok(result);
+    }
     let result;
     if(method==='roster_registration.preview'){
       if(!rosterEditor||!key||!body.file?.name?.toLowerCase().endsWith('.xlsx')||typeof body.file.data!=='string'||body.file.data.length>5592410)return deny('IMPORT_VALIDATION_ERROR');
