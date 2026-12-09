@@ -78,8 +78,6 @@
 
 }
 
-.workspace-logout,
-.home-signout,
 .workspace-switch-trigger,
 button.home-scope-switch,
 .payroll-tabs > button:nth-child(n+2),
@@ -245,7 +243,7 @@ html[data-webite-demo] #app .offboarding .departure-footer .next-action button {
 
   html[data-webite-demo] #app .c1-workspace #main :is(
     .rd-toolbar, .rd-actions, .rd-advanced, .mc-filters, .review-filters, .ot-filters, .payslip-filters,
-    .onboard-list-filter, .cashier-toolbar, .company-cost-toolbar, .library-card-head, .position-toolbar
+    .onboard-list-filter, .cashier-toolbar, .company-cost-toolbar, .library-card-head
   ) :is(select, .store-trigger, .b-date-trigger, .multi-select > button, .rd-search, .rd-filter-toggle, .primary, .secondary),
   html[data-webite-demo] #app .c1-workspace #main .rd-actions > button {
     min-height: 44px;

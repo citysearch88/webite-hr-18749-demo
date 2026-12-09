@@ -64,9 +64,16 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
     if(method==='attendance.review_store_index'&&reviewer){
       const records=days(q.period);
       return {period:q.period,stores:scopePairs.map(pair=>{
-        const primary=pair.company===company&&pair.store===store;
-        return {...pair,state:primary&&records.length?(records.every(d=>d.review_state==='passed')?'completed':'submitted'):'open',
-          people:primary?records.length:0,blockers:primary?records.filter(d=>!d.adopted).length:0};
+        const scoped=records.filter(d=>d.scope.company===pair.company&&d.scope.store===pair.store);
+        const states=scoped.map(d=>d.review_state);
+        const pending=new Set(scoped.filter(d=>['pending','resubmitted'].includes(d.review_state)).map(d=>d.scope.employment_id));
+        for(const d of scoped)if(d.review_state==='returned')pending.delete(d.scope.employment_id);
+        const anomalies=scoped.filter(d=>['pending','resubmitted','returned','passed'].includes(d.review_state)&&
+          (d.source_changed||d.current_source?.facts.issues.length)).length;
+        const state=states.some(value=>['pending','resubmitted','returned'].includes(value))?'submitted':
+          states.length&&states.every(value=>value==='passed')?'completed':'open';
+        return {...pair,state,people:new Set(scoped.map(d=>d.scope.employment_id)).size,
+          pending:pending.size,anomalies,blockers:scoped.filter(d=>!d.adopted).length};
       })};
     }
     if(method==='attendance.query'){const d=findDay(q.day_id);return d&&view(d)}
