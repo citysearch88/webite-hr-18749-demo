@@ -1,4 +1,4 @@
-import {attendanceDemo} from './attendance-demo.js?v=fc5aaf303ec9';
+import {attendanceDemo} from './attendance-demo.js?v=d8f94f20b080';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
 

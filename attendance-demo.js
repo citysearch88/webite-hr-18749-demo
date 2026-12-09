@@ -42,12 +42,19 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
     if(!manager||d.review_state==='passed'||d.adopted?.confirmation_kind==='automatic_normal'||['pending','resubmitted'].includes(d.review_state))return [];
     const count=d.current_source.facts.punches.filter(p=>p.actual_at).length;
     if(d.adopted&&d.review_state!=='returned')return ['submit_days'];
-    const list=count===0?['select_leave']:count===1?['correct']:['accept_exception'];
+    const list=count===0?['correct','select_leave']:count===1?['correct']:['accept_exception'];
     return d.adopted&&d.review_state==='returned'?[...list,'resubmit']:list;
   }
   function view(d){
     const allowed_actions=actions(d),result={...d,facts:d.adopted?.facts??d.current_source.facts,allowed_actions,can_select_leave:allowed_actions.includes('select_leave')};
-    if(result.can_select_leave)result.leave_types=leaveTypes().filter(x=>x.active).map(({id,name})=>({id,name}));
+    if(result.can_select_leave){
+      const facts=d.current_source.facts, date=d.scope.work_day;
+      const interval=(start,end)=>({start:date+'T'+start+':00+08:00',end:date+'T'+end+':00+08:00'});
+      result.current_source={...d.current_source,facts:{...facts,planned_net_intervals:[interval('09:00','13:00'),interval('14:00','18:00')]}};
+      const formal=['年假','法定假日','有薪病假'];
+      const order=name=>formal.includes(name)?formal.indexOf(name):formal.length;
+      result.leave_types=leaveTypes().filter(x=>x.active).sort((a,b)=>order(a.name)-order(b.name)).map(({id,name})=>({id,name}));
+    }
     if(!reviewer)delete result.time_changes;
     return result;
   }
@@ -113,6 +120,11 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
       if(!start||!end||!Number.isFinite(Date.parse(start))||Date.parse(end)<=Date.parse(start)||!Number.isFinite(Number(choice.net_minutes))||Number(choice.net_minutes)<0)return;
       const values=[start,end];
       if(raw.punches.some((p,i)=>p.actual_at&&Date.parse(p.actual_at)!==Date.parse(values[i])))return;
+      if(!raw.punches.some(p=>p.actual_at)){
+        const intervals=view(d).current_source.facts.planned_net_intervals;
+        const elapsed=intervals.reduce((total,x)=>total+Math.max(0,Math.min(Date.parse(end),Date.parse(x.end))-Math.max(Date.parse(start),Date.parse(x.start))),0);
+        if(!elapsed||Number(choice.net_minutes)!==elapsed/60000)return;
+      }
       Object.assign(facts,{punches:raw.punches.map((p,i)=>({...p,actual_at:values[i]})),normal_minutes:String(choice.net_minutes),actual_minutes:String(choice.net_minutes),issues:[]});
       next.time_changes.push({at,actor,reason,before:before.punches,after:facts.punches});
     }
