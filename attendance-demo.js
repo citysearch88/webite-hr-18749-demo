@@ -1,4 +1,5 @@
 import {rosterExport} from './roster-export.js';
+import {attendanceSignatureDemo} from './attendance-signatures-demo.js?v=998e7671807f';
 
 export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,saved,leaveTypes,persist,ok,deny}) {
   const manager=role==='store_manager', reviewer=role==='hr';
@@ -8,6 +9,12 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
   const sameScope=q=>q.company===company&&q.store===store;
   const member=id=>staff.find(p=>p.employment_id===id);
   const stamp=()=>new Date().toISOString();
+  const signatures=attendanceSignatureDemo({scopePairs,saved,actor,role,persist,ok,deny,readWorkspace:q=>read('attendance.workspace',q)});
+  function monthEnd(period){
+    const date=new Date(period+'-01T00:00:00Z');
+    date.setUTCMonth(date.getUTCMonth()+1,0);
+    return date.toISOString().slice(0,10);
+  }
   function days(period){
     if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(period)||period>month)return [];
     if(!state.months[period]){
@@ -17,22 +24,39 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
           const planned_at=date+(j?'T18:00:00':'T09:00:00')+'+08:00';
           return {check_type,planned_at,actual_at:(i===2||((i===0||i===1)&&j))?null:planned_at};
         });
+        const past=period<month;
+        if(past)punches.forEach(punch=>{punch.actual_at=punch.planned_at;});
         const missing=punches.some(item=>!item.actual_at);
-        const facts={punches,issues:missing?['ATTENDANCE_MISSING_PUNCH']:i===3?['LATE']:[],actual_minutes:missing?null:'480',
-          normal_minutes:missing?null:'480',late_minutes:i===3?'5':'0',unpaid_minutes:'60',overtime:[]};
+        const facts={punches,issues:missing?['ATTENDANCE_MISSING_PUNCH']:i===3?['LATE']:[],actual_minutes:missing?null:i===3?'475':'480',
+          normal_minutes:missing?null:i===3?'475':'480',late_minutes:i===3?'5':'0',unpaid_minutes:'60',overtime:[]};
         if(i===3)punches[0].actual_at=date+'T09:05:00+08:00';
-        const checked=i===0||i>=4, source_version='demo-source-'+i;
-        const returned=i===5,changed=i===6;
-        const state=i===0||changed?'pending':returned?'returned':checked?'passed':'not_submitted';
+        const checked=past||i===0||i>=4, source_version='demo-source-'+i;
+        const returned=!past&&i===5,changed=!past&&i===6;
+        const state=i===0||changed?'pending':returned?'returned':past&&i===1?'not_submitted':checked?'passed':'not_submitted';
         const adoptedFacts=structuredClone(facts);
         if(i===0)Object.assign(adoptedFacts,{punches:punches.map(p=>({...p,actual_at:p.planned_at})),actual_minutes:'480',normal_minutes:'480',issues:[]});
         const changes=i===0?[{at:date+'T18:30:00+08:00',actor:'demo-store_manager',reason:'已核對當日下班紀錄',before:punches,after:adoptedFacts.punches}]:[];
         return {day_id:'demo-att-'+period+'-'+i,home_store:p.store,scope:{company,store,person_id:p.person_id,employment_id:p.employment_id,work_day:date},
           revision:1,source_version,source_complete:true,source_changed:changed,source_stale:false,current_source:{source_version,observed_at:date+'T19:00:00+08:00',facts},
-          adopted:checked?{source_version:changed?source_version+'-earlier':source_version,facts:adoptedFacts,confirmation_kind:i===0||returned||changed?'manual':'automatic_normal',version:'demo-adopt-'+i,confirmed_at:date+'T19:00:00+08:00'}:null,
+          adopted:checked?{source_version:changed?source_version+'-earlier':source_version,facts:adoptedFacts,confirmation_kind:i===0||past&&i===1||returned||changed?'manual':'automatic_normal',version:'demo-adopt-'+i,confirmed_at:date+'T19:00:00+08:00'}:null,
           review_state:state,pending:changed?'source_difference':returned?'returned':i===0?'hr_review':checked?null:'confirmation_required',
           owner:i===0?'hr':checked?null:'manager',time_changes:changes,review_events:[]};
       });
+      if(period===month&&Number(today.slice(8))>2){
+        const earlier=period+'-'+String(Number(today.slice(8))-1).padStart(2,'0');
+        const entries=state.months[period].slice(0,5);
+        for(const row of entries){
+          const record=structuredClone(row);
+          const move=punch=>Object.fromEntries(Object.entries(punch).map(([key,value])=>[key,typeof value==='string'?value.replace(today,earlier):value]));
+          record.day_id+='-prior';record.scope.work_day=earlier;
+          record.current_source.facts.punches=record.current_source.facts.punches.map(punch=>move({...punch,actual_at:punch.planned_at}));
+          Object.assign(record.current_source.facts,{normal_minutes:'480',actual_minutes:'480',late_minutes:'0',issues:[]});
+          record.adopted={...row.adopted,source_version:row.source_version,version:'demo-prior-'+row.day_id,confirmed_at:earlier+'T19:00:00+08:00',
+            facts:structuredClone(record.current_source.facts),confirmation_kind:'automatic_normal'};
+          record.source_changed=false;record.pending=null;record.owner=null;record.review_state='passed';record.time_changes=[];
+          state.months[period].push(record);
+        }
+      }
     }
     return state.months[period];
   }
@@ -60,12 +84,17 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
   }
   function read(method,q){
     if(!reviewer&&!manager)return;
+    if(method.startsWith('attendance.signature_'))return signatures.read(method,q);
     if(method==='attendance.workspace'&&sameScope(q)){
       const records=days(q.period).map(view);
-      return {...q,as_of:today,read_version:records.map(d=>d.revision).join('-')||'empty',employees:records.map(d=>{
-        const p=member(d.scope.employment_id);
-        return {...p,can_print_month:p.store===store||p.store_id===store||p.assignment?.home_store_id===store,period_submitted:['passed','pending','resubmitted','returned'].includes(d.review_state),
-          source:{period:{start_on:q.period+'-01',end_on:d.scope.work_day},records:[d],missing:[]}};
+      return {...q,as_of:today,read_version:records.map(d=>d.revision).join('-')||'empty',employees:staff.flatMap(p=>{
+        const entries=records.filter(d=>d.scope.employment_id===p.employment_id);
+        if(!entries.length)return [];
+        const can_print_month=p.store===store||p.store_id===store||p.assignment?.home_store_id===store;
+        const period_submitted=entries.some(d=>['passed','pending','resubmitted','returned'].includes(d.review_state));
+        const source_version=entries.map(d=>d.day_id+':'+d.revision).join(',');
+        return [{...p,can_print_month,period_submitted,submit_ready:q.period<month&&entries.every(d=>d.adopted&&!d.source_changed&&d.review_state==='not_submitted'),
+          source:{period:{start_on:q.period+'-01',end_on:monthEnd(q.period)},source_version,records:entries,missing:[]}}];
       })};
     }
     if(method==='attendance.review_store_index'&&reviewer){
@@ -77,10 +106,11 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
         for(const d of scoped)if(d.review_state==='returned')pending.delete(d.scope.employment_id);
         const anomalies=scoped.filter(d=>['pending','resubmitted','returned','passed'].includes(d.review_state)&&
           (d.source_changed||d.current_source?.facts.issues.length)).length;
+        const unresolved=new Set(scoped.filter(d=>d.review_state!=='passed'||!d.adopted||d.source_stale||d.source_changed).map(d=>d.scope.employment_id));
         const state=states.some(value=>['pending','resubmitted','returned'].includes(value))?'submitted':
-          states.length&&states.every(value=>value==='passed')?'completed':'open';
+          states.length&&!unresolved.size?'completed':'open';
         return {...pair,state,people:new Set(scoped.map(d=>d.scope.employment_id)).size,
-          pending:pending.size,anomalies,blockers:scoped.filter(d=>!d.adopted).length};
+          pending:pending.size,anomalies,blockers:scoped.filter(d=>!d.adopted).length,unreviewed:unresolved.size,signature:signatures.status({...pair,period:q.period})};
       })};
     }
     if(method==='attendance.query'){const d=findDay(q.day_id);return d&&view(d)}
@@ -141,9 +171,25 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
   }
   const previews=new Map();
   async function write(method,b){
+    if(method==='attendance.signature_upload')return signatures.upload(b);
     const key=b.idempotency_key||('apply:'+b.preview_ref);
     if(receipts[key])return ok(receipts[key]);
     const commit=result=>{receipts[key]=result;persist();return ok(result)};
+    if(method==='attendance.period_preview'){
+      if(!manager||!sameScope(b.period)||b.mode!=='monthly'||!b.reason?.trim())return deny();
+      const period=b.period.start_on.slice(0,7);
+      const employee=read('attendance.workspace',{company,store,period}).employees.find(p=>p.employment_id===b.period.employment_id);
+      if(!employee?.submit_ready||employee.source.source_version!==b.period.expected_version)return deny('REVISION_CONFLICT');
+      const proposed=employee.source.records.map(d=>review(d,'submit_days',{day_id:d.day_id,expected_revision:d.revision,adoption_version:d.adopted.version},b.reason));
+      if(proposed.some(d=>!d))return deny();
+      const receipt_id=crypto.randomUUID(),result={receipt_id,days:proposed.map(d=>({day_id:d.day_id,before:findDay(d.day_id).adopted,after:d.adopted}))};
+      previews.set(receipt_id,{method,proposed});return ok(result);
+    }
+    if(method==='attendance.period_command'){
+      const pr=previews.get(b.preview_ref);
+      if(pr?.method!=='attendance.period_preview'||pr.proposed.some(d=>findDay(d.day_id)?.revision!==d.revision-1))return deny('REVISION_CONFLICT');
+      pr.proposed.forEach(d=>Object.assign(findDay(d.day_id),d));return commit({days:pr.proposed.map(({day_id,revision})=>({day_id,revision}))});
+    }
     if(method==='attendance.review_preview'){
       if(!Array.isArray(b.days)||!b.days.length||!b.idempotency_key||new Set(b.days.map(x=>x.day_id)).size!==b.days.length)return deny();
       const proposed=[];

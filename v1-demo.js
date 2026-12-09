@@ -1,4 +1,4 @@
-import {attendanceDemo} from './attendance-demo.js?v=d8f94f20b080';
+import {attendanceDemo} from './attendance-demo.js?v=2c26bee91aa0';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
 
@@ -392,6 +392,7 @@ export function installDemo(role) {
       case 'roster_control.requests': return {requests:exportRequests.filter(r=>accessible(r)&&(!q.request_id||q.request_id===r.request_id)).map(r=>({...r,state:exportState(r)})),next_after:null};
       case 'attendance.workspace':
         if(inScope(q)&&(q.company!==company||q.store!==store))return {...q,as_of:workDay,read_version:'empty',employees:[]};
+      case 'attendance.signature_info': case 'attendance.signature_preview': case 'attendance.signature_download': case 'attendance.signature_generated':
       case 'attendance.review_store_index': case 'attendance.query': case 'attendance.lookup': case 'leave_ledger.query':
         return attendance.read(method,q);
       case 'payroll.workspace': {
@@ -577,7 +578,7 @@ export function installDemo(role) {
     if(method==='logout')return ok('Logged out');
     if(init.method!=='POST'){
       const data=await read(method,Object.fromEntries(url.searchParams),url.searchParams);
-      return data?ok(data):deny();
+      return data instanceof Response?data:data?ok(data):deny();
     }
     const rosterWrite=['roster_registration.maintain','roster_registration.maintenance_pay','roster_registration.save_field','roster_registration.recognize_document','roster_registration.create_employee','roster_registration.preview','roster_registration.select','roster_registration.command'].includes(method);
     const body=JSON.parse(init.body||'{}').body||{}, key=body.idempotency_key;
@@ -594,7 +595,7 @@ export function installDemo(role) {
       const result={resource_id:id,revision,hidden};
       receipts.set('visibility:'+key,result);persist();return ok(result);
     }
-    if(['attendance.review_preview','attendance.review_command','attendance.export_preview','attendance.export_command',
+    if(['attendance.signature_upload','attendance.period_preview','attendance.period_command','attendance.review_preview','attendance.review_command','attendance.export_preview','attendance.export_command',
       'leave_ledger.command','leave_ledger.settlement_preview','leave_ledger.settlement_command'].includes(method))return attendance.write(method,body);
     const accessMethod=['sensitive_access.catalog','sensitive_access.view'].includes(method)||method==='sensitive_access.command'&&
       (body.action==='request'||rosterEditor&&['review','save_settings'].includes(body.action));
