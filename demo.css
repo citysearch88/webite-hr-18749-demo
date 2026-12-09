@@ -361,3 +361,7 @@ html[data-webite-demo] #app .offboarding .departure-footer .next-action button {
  .demo-banner .demo-roles a {min-height:30px;padding:0 7px;border:0;border-radius:8px;font-size:12px}
  .demo-banner .demo-roles a[aria-current=page] {background:#fdf2f4;color:#b51f42}
 }
+
+@media (max-width: 767px) {
+  body:has(.punch-dialog[open] .punch-reason input:focus) > .demo-banner { visibility: hidden; }
+}
