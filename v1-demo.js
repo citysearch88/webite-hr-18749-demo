@@ -201,6 +201,11 @@ export function installDemo(role) {
       if(id===company)rows.push(['婚假／恩恤假','event',3,'自訂',true],['考試假','event',1,'自訂',true]);
       initial.items=rows.map(([name,frequency,days,basis,editable],i)=>({id:'demo-leave-'+i,name,frequency,days,basis,editable,can_delete:editable,used:false,active:i!==5}));
     }
+    if(id===company){
+      ['事假','休息日','曠工'].forEach((name,index)=>{
+        if(!initial.items.some(row=>row.name===name))initial.items.push({id:'demo-v5-leave-'+index,name,frequency:'event',days:1,basis:'示例',editable:true,can_delete:true,used:false,active:true});
+      });
+    }
     saved['leave:'+id]=initial;
   }
   if(!saved['work-hours']){
