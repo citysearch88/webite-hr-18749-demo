@@ -307,6 +307,24 @@ export function installDemo(role) {
     ready:true,source_version:'DEMO-APPROVAL-01',stores:[store],missing:[],net_pay:'17290.00',already_paid:'0.00',
     remaining_to_pay:'17290.00',employer_mpf:'910.00',employer_mpf_estimate:null,
     items:[{code:'base',direction:'earning',amount:'18200.00'},{code:'employee_mpf',direction:'deduction',amount:'910.00'}]};
+  const tailDeadline = new Date(Date.parse(workDay)+7*86400000).toISOString().slice(0,10);
+  const tailPreview = {company,period:sampleMonth,kind:'departure',person_id:'DEMO-TAIL-PERSON-01',employment_id:'DEMO-TAIL-01',
+    ready:true,source_version:'DEMO-TAIL-READ-01',stores:[store],missing:[],net_pay:'10583.00',
+    already_paid:'0.00',remaining_to_pay:'10583.00',employer_mpf:'557.00',employer_mpf_estimate:null,
+    average_daily_wage:'120.00',average_daily_wage_months:12,ordinary_target_on:tailDeadline,payment_method:'cheque',
+    items:[
+      {code:'base',direction:'earning',amount:'10000.00'},
+      {code:'annual_leave',direction:'earning',amount:'540.00',trace:{payable_days:'4.5'}},
+      {code:'holiday_pay',direction:'earning',amount:'240.00',trace:{events:[workDay,new Date(Date.parse(workDay)-86400000).toISOString().slice(0,10)].map(date=>({event:{start:date,end:date}}))}},
+      {code:'overtime_pay',direction:'earning',amount:'360.00',trace:{payable_minutes:'240'}},
+      {code:'employee_mpf',direction:'deduction',amount:'557.00',trace:{mpf_class:'regular',gross:'11140.00'}}
+    ]};
+  const tailRow = {company,store,period:sampleMonth,employment_id:tailPreview.employment_id,employee_no:'DEMO-TAIL-01',
+    employment_type:'Full-time',display_name:'示例尾糧員工',kind:'departure',payroll_id:null,stage:'not_calculated',revision:0,
+    can_calculate:false,can_approve:false,source_available:true,departure_summary:{
+      amount:tailPreview.net_pay,last_work_on:workDay,termination_date:workDay,departure_type:'resignation',
+      payment_method:tailPreview.payment_method,deadline:tailDeadline,leave_days:{annual_leave:{numerator:'9',denominator:'2'},holiday_pay:2}
+    }};
   const inScope = q => ctx.scope_pairs.some(pair=>pair.company===q.company&&pair.store===q.store);
   // A separate synthetic requester keeps the normal manager's practice workflow available.
   if(!saved.employeeReviewExamples){
@@ -509,6 +527,11 @@ export function installDemo(role) {
         return attendance.read(method,q);
       case 'payroll.workspace': {
         if(!hr||!inScope(q))return;
+        if(q.departure_summary==='1'){
+          const records=q.company===company&&q.store===store&&q.period===sampleMonth&&
+            (!q.employment_id||q.employment_id===tailRow.employment_id)?[tailRow]:[];
+          return {...q,...emptyPage,count:records.length,records,available:true};
+        }
         const inSampleScope=q.company===company&&q.store===store&&(!q.employment_id||q.employment_id===employee.employment_id);
         const records=inSampleScope&&q.period===sampleMonth?[payroll]:[];
         if(inSampleScope&&q.wage_basis==='1'){
@@ -846,7 +869,11 @@ export function installDemo(role) {
         people:rows.length?[{employment:employee.employment_id,stores:[store],closed:false,complete:false,missing:['BE04_REVIEW'],
           employer_mpf_state:'estimated',known_totals:totals,full_source_total:null,rows}]:[]});
     }
-    if(method==='payroll.preview')return body.employment_id===employee.employment_id&&body.period===sampleMonth?ok(calculation):deny();
+    if(method==='payroll.preview'){
+      if(body.period!==sampleMonth)return deny();
+      if(body.employment_id===tailRow.employment_id)return hr&&inScope(tailRow)?ok(tailPreview):deny();
+      return body.employment_id===employee.employment_id?ok(calculation):deny();
+    }
     if(method==='payslips.command'&&['sign_document','email_document'].includes(body.action)){
       const id='DEMO-PAY-04', file=payslipDocuments.get(id);
       if(!hr||!key||!inScope({company,store})||body.case_id!==id||!file||departureDelivery||!downloadedPayslips.has(id)||
