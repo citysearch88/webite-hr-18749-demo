@@ -193,6 +193,12 @@ export function installDemo(role) {
     &&Array.isArray(body.stores)&&body.stores.includes(store)&&body.stores.every(id=>openingStores.includes(id))&&new Set(body.stores).size===body.stores.length;
   const candidate = {employee_name:employee.display_name,company,store,source_version:'demo-v1',identity:{employment_id:employee.employment_id,person_id:employee.person_id,employee_no:employee.employee_no}};
   const workDay = day(), sampleMonth = workDay.slice(0,7);
+  const [sampleYear,sampleMonthNumber]=sampleMonth.split('-').map(Number);
+  const finalizedCosts=[[2,1,'243520.00'],[3,2,'239180.00','合成跨店差額 +640']].map(([monthsBack,revision,total,correction_reason])=>{
+    const period=new Date(Date.UTC(sampleYear,sampleMonthNumber-1-monthsBack,1)).toISOString().slice(0,7);
+    const approved_at=new Date(Date.UTC(sampleYear,sampleMonthNumber-monthsBack,revision===1?5:8)).toISOString();
+    return {snapshot:'SYNTHETIC-COST-'+period+'-V'+revision,period,revision,total,approved_at,actor:'示例核定員',correction_reason};
+  });
   for(const id of samples['people.context'][''].settings_access.leave_type_company_ids||[company]){
     if(saved['leave:'+id])continue;
     const initial=structuredClone(samples['attendance.leave_type_list']['company='+id]);
@@ -498,9 +504,16 @@ export function installDemo(role) {
         const targets=samples['organization.catalog'][''].stores.filter(item=>inScope({company:q.company,store:item.id}));
         return {company:q.company,period:q.period,revision:hasSnapshot?1:0,stage:'estimated',snapshot_id:hasSnapshot?'SYNTHETIC-COST':null,
           history:[],budgets:{},threshold:null,recurring_allowed:q.period>=sampleMonth,
+          finalized_history:q.company===company?finalizedCosts.filter(row=>row.period<=q.period):[],
           allocation_targets:Object.fromEntries(targets.map(item=>[item.id,{label:item.label,line:'store'}]))};
       }
       case 'costs.export': {
+        if(!q.basis&&hr&&q.company===company&&ctx.cost_closing_company_ids.includes(company)){
+          const version=finalizedCosts.find(row=>row.snapshot===q.snapshot_ids&&row.period===q.start_on?.slice(0,7));
+          if(version&&q.group_by==='month'&&q.start_on===version.period+'-01'&&q.end_on?.slice(0,7)===version.period){
+            return {snapshot_ids:[version.snapshot],content:'company,month,version,total\n'+[company,version.period,version.revision,version.total].join(',')+'\n'};
+          }
+        }
         if(q.basis!=='original_payroll')return;
         const result=read('costs.query',q,params);
         if(!result?.snapshot_ids.length||q.snapshot_ids!==result.snapshot_ids.join(','))return;
