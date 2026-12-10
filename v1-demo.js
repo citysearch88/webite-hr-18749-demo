@@ -1,4 +1,4 @@
-import {attendanceDemo} from './attendance-demo.js?v=395b3f559152';
+import {attendanceDemo} from './attendance-demo.js?v=d98824feeb18';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
 
@@ -217,8 +217,9 @@ export function installDemo(role) {
     return {snapshot:'SYNTHETIC-COST-'+period+'-V'+revision,period,revision,total,approved_at,actor:'示例核定員',correction_reason};
   });
   for(const id of samples['people.context'][''].settings_access.leave_type_company_ids||[company]){
-    if(saved['leave:'+id])continue;
-    const initial=structuredClone(samples['attendance.leave_type_list']['company='+id]);
+    const existing=saved['leave:'+id];
+    if(existing?.revision)continue;
+    const initial=existing??structuredClone(samples['attendance.leave_type_list']['company='+id]);
     if(!initial.items.length){
       const rows=[['年假','year',null,'按年資',false],['法定假日','year',14,'法定',false],['加班調休',null,null,'按時數',true],['有薪病假','month',2,'法定',false]];
       if(id===company)rows.push(['婚假／恩恤假','event',3,'自訂',true],['考試假','event',1,'自訂',true]);

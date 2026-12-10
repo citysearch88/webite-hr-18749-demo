@@ -7,6 +7,8 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
   const state=saved.attendanceDemo??={months:{},history:{},reviews:{},receipts:{}};
   const receipts=state.receipts[actor]??={};
   const sameScope=q=>q.company===company&&q.store===store;
+  const completedPair=reviewer?scopePairs.find(pair=>pair.company===company&&pair.store!==store):undefined;
+  const inScope=q=>scopePairs.some(pair=>pair.company===q.company&&pair.store===q.store);
   const member=id=>staff.find(p=>p.employment_id===id);
   const stamp=()=>new Date().toISOString();
   const signatures=attendanceSignatureDemo({scopePairs,saved,actor,role,persist,ok,deny,readWorkspace:q=>read('attendance.workspace',q)});
@@ -58,7 +60,11 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
         }
       }
     }
-    return state.months[period];
+    const rows=state.months[period], example=rows.find(row=>row.scope.employment_id===staff.at(-1)?.employment_id);
+    if(!completedPair||!example)return rows;
+    const completed={...example,day_id:example.day_id+'-completed-store',scope:{...example.scope,...completedPair},
+      home_store:completedPair.store,review_state:'passed',pending:null,owner:null,source_changed:false,source_stale:false};
+    return [...rows,completed];
   }
   const findDay=id=>typeof id==='string'&&days(id.slice(9,16)).find(d=>d.day_id===id);
   function actions(d){
@@ -85,12 +91,12 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
   function read(method,q){
     if(!reviewer&&!manager)return;
     if(method.startsWith('attendance.signature_'))return signatures.read(method,q);
-    if(method==='attendance.workspace'&&sameScope(q)){
-      const records=days(q.period).map(view);
+    if(method==='attendance.workspace'&&(sameScope(q)||reviewer&&inScope(q))){
+      const records=days(q.period).filter(day=>day.scope.company===q.company&&day.scope.store===q.store).map(view);
       return {...q,as_of:today,read_version:records.map(d=>d.revision).join('-')||'empty',employees:staff.flatMap(p=>{
         const entries=records.filter(d=>d.scope.employment_id===p.employment_id);
         if(!entries.length)return [];
-        const can_print_month=p.store===store||p.store_id===store||p.assignment?.home_store_id===store;
+        const can_print_month=entries.some(day=>day.home_store===q.store)||p.store_id===q.store||p.assignment?.home_store_id===q.store;
         const period_submitted=entries.some(d=>['passed','pending','resubmitted','returned'].includes(d.review_state));
         const source_version=entries.map(d=>d.day_id+':'+d.revision).join(',');
         return [{...p,can_print_month,period_submitted,submit_ready:q.period<month&&entries.every(d=>d.adopted&&!d.source_changed&&d.review_state==='not_submitted'),
@@ -113,7 +119,7 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
           pending:pending.size,anomalies,blockers:scoped.filter(d=>!d.adopted).length,unreviewed:unresolved.size,signature:signatures.status({...pair,period:q.period})};
       })};
     }
-    if(method==='attendance.query'){const d=findDay(q.day_id);return d&&view(d)}
+    if(method==='attendance.query'){const d=findDay(q.day_id);return d&&inScope(d.scope)&&view(d)}
     if(method==='attendance.lookup')return receipts[q.idempotency_key]?{state:'committed',receipt:receipts[q.idempotency_key]}:{state:'unknown'};
     if(method==='leave_ledger.query'&&reviewer&&q.store===store&&member(q.employment_id))return ledger(q.employment_id);
   }
