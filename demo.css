@@ -256,6 +256,10 @@ html[data-webite-demo] #app .offboarding .departure-footer .next-action button {
     border-radius: var(--ui-field-radius);
   }
 
+  html[data-webite-demo] .attendance-signature-v5 :is(.signature-tabs-row, .signature-uploaded-banner, .task-surface-footer) > button {
+    border-radius: 999px;
+  }
+
   html[data-webite-demo] :is(.task-surface, .decision-dialog) :is(.task-surface-body, .task-surface-footer) {
     min-width: 0;
   }
