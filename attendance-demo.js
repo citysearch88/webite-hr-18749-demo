@@ -126,8 +126,11 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
   }
   function settlement(period){
     const reviews=state.reviews[period]||{};
-    const rows=days(period).map(d=>{
-      const p=member(d.scope.employment_id),missing=d.adopted?[]:['ATTENDANCE_REVIEW_REQUIRED'];
+    const records=days(period);
+    const employees=new Set(records.map(day=>day.scope.employment_id));
+    const incomplete=new Set(records.filter(day=>!day.adopted).map(day=>day.scope.employment_id));
+    const rows=[...employees].map(id=>{
+      const p=member(id),missing=incomplete.has(id)?['ATTENDANCE_REVIEW_REQUIRED']:[];
       const balance=ledger(p.employment_id).balances.find(row=>row.leave_type==='comp_off');
       const hours=balance?Number(balance.after)/(balance.unit==='minute'?60:1):0;
       return {employee_ref:p.employment_id,name:p.display_name,employee_no:p.employee_no,employment_type:p.employment_type==='Full-time'?'全職':'兼職',
