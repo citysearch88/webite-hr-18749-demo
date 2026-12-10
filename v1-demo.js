@@ -383,6 +383,12 @@ export function installDemo(role) {
       case 'attendance.leave_type_list': return hr && (q.idempotency_key ? {company:q.company,receipt:receipts.get(q.idempotency_key)||null} : saved['leave:'+q.company] || samples[method]['company='+q.company]);
       case 'attendance.line_workspace': return lineWorkspace(q);
       case 'onboarding.configuration': {
+        if(Object.hasOwn(q,'asset_kind')){
+          const employer=samples['organization_masters.company_settings'][''].records.find(row=>row.id===q.company);
+          if(!hr||!employer?.can_configure||!['seal','signature'].includes(q.asset_kind))return;
+          return {company:q.company,asset_kind:q.asset_kind,active:false,configured:false,
+            record_revision:employer.configuration_revision,source_state:'unconfigured',label:null,file_base64:null,mime:null};
+        }
         if(Object.hasOwn(q,'history_before'))return {company:q.company,records:[],next_before:null};
         const attendance_lines=hr?lineHistory.filter(row=>row.company===q.company&&row.line.stores.every(store=>inScope({company:q.company,store}))).map(row=>row.line):[];
         return {company:q.company,record_revision:0,values:{attendance_lines}};
