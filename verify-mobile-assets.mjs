@@ -104,6 +104,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
           return avatar.right<=name.left&&name.right<=badge.left&&badge.bottom<=row.getBoundingClientRect().bottom&&badge.width<75;
         });
         assert.equal(aligned,true,name+' role member avatar, name and status must share one row');
+        assert.equal(await row.locator('.mobile-initial').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(231, 240, 250)');
         await roles.getByRole('button',{name:'查看帳戶 示例店長',exact:true}).click();
         const drawer=roles.getByRole('dialog',{name:'調整成員授權',exact:true});
         await drawer.getByRole('textbox',{name:'變更原因（必填）',exact:true}).waitFor();
