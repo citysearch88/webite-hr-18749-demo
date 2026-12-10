@@ -90,6 +90,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
           const monthEnd = new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
           const query = {company,store,start_on:period+'-01',end_on:monthEnd,group_by:'month'};
           const catalog=(await (await read('organization.catalog',{})).json()).message;
+          const organization=(await (await read('organization_management.overview',{})).json()).message;
           const storeName=catalog.stores.find(row=>row.id===store)?.label;
           const attendance = (await (await read('attendance.workspace',{company,store,period})).json()).message;
           const result = (await (await read('costs.query',query)).json()).message;
@@ -106,8 +107,27 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
           const archiveSnapshot=archive.ok?(await archive.json()).message.snapshot_id:null;
           const workDays=attendance.employees[0].source.records.map(row=>row.scope.work_day);
           return {day,workDays,ledger:ledger.status,otherStore:otherStore.status,otherPerson:otherPerson.status,entries:entries.map(row=>row.after),closing:closing.status,snapshot,archiveSnapshot,storeName,denied:denied.status,payroll:payroll.status,
-            scopedRows:result.rows.every(row=>row.store===store&&row.employment===member.employment_id),detail:result.rows.length>0,people:result.people.length,salary:result.totals.salary};
+            scopedRows:result.rows.every(row=>row.store===store&&row.employment===member.employment_id),detail:result.rows.length>0,people:result.people.length,salary:result.totals.salary,
+            organization};
         });
+        const root=results.organization.nodes.find(node=>node.parent===null);
+        const groups=results.organization.nodes.filter(node=>node.parent===root.id);
+        const children=results.organization.nodes.filter(node=>groups.some(group=>group.id===node.parent));
+        assert.deepEqual(groups.map(group=>group.label),role==='hr'?['示例機構甲','示例機構乙']:['示例機構甲']);
+        assert.deepEqual(children.map(node=>node.label),role==='hr'?['示例一店','示例二店','辦公室','示例一店','示例二店','辦公室']:['示例一店']);
+        assert.equal(results.organization.people,7);
+        assert.equal(results.organization.employments,children.reduce((total,node)=>total+node.direct_employments,0));
+        if(role==='hr'){
+          const orgUrl=new URL(base);
+          orgUrl.searchParams.set('role',role);
+          orgUrl.hash='screen/profile';
+          await page.goto(orgUrl.href);
+          await page.getByRole('button',{name:'組織架構',exact:true}).click();
+          const list=page.locator('.org-mobile-groups');
+          await list.getByRole('heading',{name:/示例機構甲/}).waitFor();
+          assert.equal(await list.getByRole('heading').count(),2);
+          await list.getByRole('region',{name:'示例機構甲'}).getByText('示例一店',{exact:true}).waitFor();
+        }
         assert.equal(results.ledger,role==='hr'?200:403);
         assert.equal(results.otherStore,403);
         assert.equal(results.otherPerson,403);

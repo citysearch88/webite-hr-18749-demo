@@ -386,7 +386,34 @@ export function installDemo(role) {
           attendance_notices:pending?[{kind:'attendance_deadline',label:overdue?'考勤核對逾期':'考勤核對截止提醒',at:workDay,
             target:{section:overdue?'attendance-review':'monthly-attendance',company_id:company,store_ids:[store],period}}]:[]};
       }
-      case 'organization_management.overview': return {as_of:day(),people:1,employments:1,unassigned_employments:0,nodes:[{id:'DEMO-ROOT',parent:null,label:'示例集團',node_kind:'root',path:['示例集團'],branch:null,direct_people:0,direct_employments:0,active:true,revision:1,sort_order:0},{id:'DEMO-STORE',parent:'DEMO-ROOT',label:'示例門店',node_kind:'unit',path:['示例集團','示例門店'],branch:store,direct_people:1,direct_employments:1,active:true,revision:1,sort_order:1}]};
+      case 'organization_management.overview': {
+        const scopes=ctx.scope_pairs.filter(pair=>pair.can_read);
+        if(!scopes.length)return;
+        const employed=directory(true).map(({person})=>person).filter(person=>
+          person.state==='active'&&scopes.some(pair=>pair.company===person.company&&pair.store===person.store));
+        const countPeople=staff=>new Set(staff.map(person=>person.person_id)).size;
+        const nodes=[];
+        function append(id,label,node_kind,parent,staff,branch=null){
+          const node={id,label,node_kind,parent:parent?.id??null,path:[...(parent?.path??[]),label],
+            branch,direct_people:parent&&node_kind==='unit'?countPeople(staff):0,
+            direct_employments:parent&&node_kind==='unit'?staff.length:0,subtree_people:countPeople(staff),
+            active:true,revision:1,sort_order:nodes.length};
+          nodes.push(node);
+          return node;
+        }
+        const root=append('DEMO-ROOT','示例集團','root',null,employed);
+        for(const employer of catalog.companies){
+          const branches=catalog.stores.filter(branch=>scopes.some(pair=>pair.company===employer.id&&pair.store===branch.id));
+          if(!branches.length)continue;
+          const staff=employed.filter(person=>person.company===employer.id);
+          const companyNode=append(employer.id,employer.label,'department',root,staff);
+          for(const branch of branches){
+            append(employer.id+'/'+branch.id,branch.label,'unit',companyNode,
+              staff.filter(person=>person.store===branch.id),branch.kind==='office'?null:branch.id);
+          }
+        }
+        return {as_of:day(),people:root.subtree_people,employments:employed.length,unassigned_employments:0,nodes};
+      }
       case 'business_settings.settings_read': return hr && (saved[q.section] || settings['section='+q.section]);
       case 'business_settings.connection': return hr && (saved.connection || {configured:true,corp_id:'SYNTHETIC-DEMO-CORP',client_id:'SYNTHETIC-DEMO-APP',record_revision:0});
       case 'attendance.leave_type_list': return hr && (q.idempotency_key ? {company:q.company,receipt:receipts.get(q.idempotency_key)||null} : saved['leave:'+q.company] || samples[method]['company='+q.company]);
