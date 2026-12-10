@@ -5,6 +5,34 @@ import samples from './v1-data.js?v=6ffc755cdcc5';
 import {rosterExport} from './roster-export.js';
 import {readWorkbook} from './roster-workbook.js';
 
+async function demoPayslipDocument(paymentId,period) {
+  const name='demo-payslip-'+paymentId.toLowerCase()+'.pdf';
+  const lines=['SYNTHETIC DEMONSTRATION - NOT A PAYROLL RECORD','Demo Organization A',
+    'Payment '+paymentId+' / '+period+' / V1','Basic salary: HKD 17500.00','Allowance: HKD 400.00',
+    'Overtime: HKD 300.00','Employee MPF: HKD 910.00','Employer MPF: HKD 910.00','Net pay: HKD 17290.00'];
+  const stream='BT /F1 16 Tf 48 750 Td 26 TL '+lines.map(line=>'('+line+') Tj').join(' T* ')+' ET\n';
+  const objects=[
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream'
+  ];
+  const offsets=[];
+  let file='%PDF-1.4\n';
+  for (const [index,object] of objects.entries()) {
+    offsets.push(file.length);
+    file+=(index+1)+' 0 obj\n'+object+'\nendobj\n';
+  }
+  const xref=file.length;
+  file+='xref\n0 6\n0000000000 65535 f \n'+offsets.map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')
+    +'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+  const bytes=new TextEncoder().encode(file);
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  const hash=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+  return {document:{name,version:1,hash,approved_version:'DEMO-APPROVAL-01'},bytes};
+}
+
 export function installDemo(role) {
   const hr = role === 'hr', manager = role === 'store_manager';
   const company = 'SYNTHETIC-BE02-A', store = 'SYNTHETIC-BE02-STORE-1';
@@ -210,6 +238,11 @@ export function installDemo(role) {
     &&Array.isArray(body.stores)&&body.stores.includes(store)&&body.stores.every(id=>openingStores.includes(id))&&new Set(body.stores).size===body.stores.length;
   const candidate = {employee_name:employee.display_name,company,store,source_version:'demo-v1',identity:{employment_id:employee.employment_id,person_id:employee.person_id,employee_no:employee.employee_no}};
   const workDay = day(), sampleMonth = workDay.slice(0,7);
+  const documentIds=['DEMO-PAY-02','DEMO-PAY-04'];
+  const payslipDocuments=new Map();
+  let preparedPayslipDocuments;
+  const downloadedPayslips=new Set();
+  let departureDelivery=null;
   const [sampleYear,sampleMonthNumber]=sampleMonth.split('-').map(Number);
   const finalizedCosts=[[2,1,'243520.00'],[3,2,'239180.00','合成跨店差額 +640']].map(([monthsBack,revision,total,correction_reason])=>{
     const period=new Date(Date.UTC(sampleYear,sampleMonthNumber-1-monthsBack,1)).toISOString().slice(0,7);
@@ -473,6 +506,13 @@ export function installDemo(role) {
             net:payment.amounts.net,paid:payment.summary.paid,remaining:payment.summary.remaining,receivable:payment.summary.receivable}};
       }
       case 'payslips.query': return hr&&payslipPreviews.get(q.batch_id);
+      case 'payslips.document': {
+        const file=payslipDocuments.get(q.payment_id);
+        if(!hr||!inScope({company,store})||q.version!=='1'||!file)return;
+        downloadedPayslips.add(q.payment_id);
+        return new Response(file.bytes,{headers:{'Content-Type':'application/pdf',
+          'Content-Disposition':'attachment; filename="'+file.document.name+'"'}});
+      }
       case 'payments.workspace': {
         const stores=q.stores?JSON.parse(q.stores):[q.store];
         if(!hr||!Array.isArray(stores)||!stores.length||!stores.every(id=>ctx.scope_pairs.some(pair=>pair.company===q.company&&pair.store===id)))return;
@@ -494,10 +534,27 @@ export function installDemo(role) {
             const person=examples[index].person;
             const record=structuredClone(original);
             Object.assign(record,{payment_id:'DEMO-PAY-'+String(index+2).padStart(2,'0'),employment_id:person.employment_id,
-              display_name:person.display_name,employee_no:person.employee_no,employment_type:person.employment_type,
+              display_name:person.display_name,employee_no:person.employee_no,employment_type:state==='hr_delivery'?'離職':person.employment_type,
               payslip_delivery:{state,known_not_delivered:state==='failed'}});
             Object.assign(record.source,{payroll_id:'DEMO-PAYROLL-'+String(index+2).padStart(2,'0'),
               kind:state==='hr_delivery'?'departure':'monthly',payment_method:['bank_transfer','cash','cheque'][index]});
+            const file=payslipDocuments.get(record.payment_id);
+            if(file){
+              record.documents=[file.document];
+              record.current_payslip_version=file.document.version;
+              record.amounts.items=[
+                {code:'base',amount:'17500.00',direction:'earning',
+                  trace:{payable_days:new Date(Date.UTC(sampleYear,sampleMonthNumber,0)).getUTCDate()}},
+                {code:'allowance',amount:'400.00',direction:'earning'},
+                {code:'overtime_pay',amount:'300.00',direction:'earning',measure:'2.0h'},
+                {code:'employee_mpf',amount:'910.00',direction:'deduction',measure:'5%'}
+              ];
+              Object.assign(record.summary,{payment_status:'paid',paid:record.amounts.net,remaining:'0.00',
+                mpf_paid:'1820.00',mpf_remaining:'0.00',mpf_complete:true});
+            }
+            if(state==='delivered')Object.assign(record.payslip_delivery,
+              {channel:'dingtalk',response_at:workDay+' 10:12:00',recipient:'DEMO-DINGTALK-002'});
+            if(state==='hr_delivery'&&departureDelivery)record.payslip_delivery=departureDelivery;
             if(index>0)record.bank_problem=null;
             records.push(record);
           }
@@ -689,6 +746,10 @@ export function installDemo(role) {
     if(url.origin!==location.origin || !url.pathname.startsWith('/api/method/'))return legacyFetch(input,init);
     const method=url.pathname.split('/').pop().replace(/^webite_hr\./,'');
     if(method==='logout')return ok('Logged out');
+    if(hr&&(method==='payments.workspace'||method==='payroll.query'||method.startsWith('payslips.'))){
+      preparedPayslipDocuments??=Promise.all(documentIds.map(async id=>payslipDocuments.set(id,await demoPayslipDocument(id,sampleMonth))));
+      await preparedPayslipDocuments;
+    }
     if(init.method!=='POST'){
       const data=await read(method,Object.fromEntries(url.searchParams),url.searchParams);
       return data instanceof Response?data:data?ok(data):deny();
@@ -747,6 +808,22 @@ export function installDemo(role) {
           employer_mpf_state:'estimated',known_totals:totals,full_source_total:null,rows}]:[]});
     }
     if(method==='payroll.preview')return body.employment_id===employee.employment_id&&body.period===sampleMonth?ok(calculation):deny();
+    if(method==='payslips.command'&&['sign_document','email_document'].includes(body.action)){
+      const id='DEMO-PAY-04', file=payslipDocuments.get(id);
+      if(!hr||!key||!inScope({company,store})||body.case_id!==id||!file||departureDelivery||!downloadedPayslips.has(id)||
+         body.expected_revision!==file.document.version||body.content?.document_hash!==file.document.hash)return deny();
+      if(body.action==='sign_document'){
+        if(typeof body.content.reference!=='string'||!body.content.reference.trim()||
+           !/^\d{4}-\d{2}-\d{2}$/.test(body.content.delivered_on)||body.content.delivered_on>day())return deny();
+        departureDelivery={state:'delivered',channel:'hr_manual',response_at:body.content.delivered_on};
+      }else{
+        if(!/^[^\s@]+@[^\s@]+\.invalid$/i.test(body.content.recipient))return deny('VALIDATION_ERROR');
+        departureDelivery={state:'email_queued',channel:'email'};
+      }
+      const result={delivery_state:departureDelivery.state};
+      receipts.set(key,result);
+      return ok(result);
+    }
     if(method==='payslips.command'&&body.action==='preview'){
       if(!hr||!key||body.company!==company||!Array.isArray(body.content?.payment_ids))return deny();
       const selected=new Set(body.content.payment_ids);

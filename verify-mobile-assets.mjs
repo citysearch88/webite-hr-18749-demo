@@ -58,7 +58,9 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         url.hash = 'screen/' + section;
         const label = name + ' ' + role + '/' + section;
         assert.equal((await page.goto(url.href)).status(), 200, label);
-        await page.locator('.app-shell[data-page="'+section+'"]').waitFor();
+        await page.locator('.app-shell[data-page="'+section+'"]').waitFor().catch(error=>{
+          throw new Error(label+' did not open at '+page.url(),{cause:error});
+        });
         if (section==='home' && ['hr','store_manager'].includes(role)) {
           const logo=page.locator('.v1-mobile-brand img');
           await logo.waitFor({state:'attached'});
@@ -118,6 +120,18 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         assert.deepEqual(await page.getByRole('alert').filter({visible:true}).allTextContents(),[]);
       }
       if (role === 'hr' || role === 'store_manager') {
+        const document=await page.evaluate(async()=>{
+          const endpoint='/api/method/webite_hr.payslips.document?payment_id=DEMO-PAY-02&version=';
+          const response=await fetch(endpoint+'1');
+          return {status:response.status,badVersion:(await fetch(endpoint+'2')).status,
+            type:response.headers.get('Content-Type'),synthetic:response.ok&&(await response.text()).includes('SYNTHETIC DEMONSTRATION')};
+        });
+        assert.equal(document.status,role==='hr'?200:403);
+        assert.equal(document.badVersion,403);
+        if(role==='hr'){
+          assert.equal(document.type,'application/pdf');
+          assert.equal(document.synthetic,true);
+        }
         const results = await page.evaluate(async () => {
           const read = (method, query) => fetch('/api/method/webite_hr.'+method+'?'+new URLSearchParams(query));
           const day = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Hong_Kong'}).format(new Date());
