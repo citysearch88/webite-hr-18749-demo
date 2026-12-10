@@ -509,7 +509,23 @@ export function installDemo(role) {
         return attendance.read(method,q);
       case 'payroll.workspace': {
         if(!hr||!inScope(q))return;
-        const records=q.company===company&&q.store===store&&q.period===sampleMonth&&(!q.employment_id||q.employment_id===employee.employment_id)?[payroll]:[];
+        const inSampleScope=q.company===company&&q.store===store&&(!q.employment_id||q.employment_id===employee.employment_id);
+        const records=inSampleScope&&q.period===sampleMonth?[payroll]:[];
+        if(inSampleScope&&q.wage_basis==='1'){
+          const end=Date.UTC(sampleYear,sampleMonthNumber-1,1);
+          const previous=new Date(Date.UTC(sampleYear,sampleMonthNumber-2,1)).toISOString().slice(0,7);
+          if(q.period===previous){
+            const calendarDays=(end-Date.UTC(sampleYear-1,sampleMonthNumber-1,1))/86400000;
+            const monthly=calculation.items.find(item=>item.code==='base').amount;
+            const gross=Number(monthly)*12;
+            const rows=Array.from({length:12},(_,i)=>({
+              month:new Date(Date.UTC(sampleYear,sampleMonthNumber-2-i,1)).toISOString().slice(0,7),
+              wages:monthly,excluded_days:'0',excluded_wages:'0.00',source:'verified'
+            }));
+            records.push({...payroll,period:previous,employment_type:'Full-time',
+              wage_basis:{rows,gross:gross.toFixed(2),daily:(gross/calendarDays).toFixed(2),monthly,calendar_days:calendarDays}});
+          }
+        }
         return {...q,...emptyPage,count:records.length,records,available:true};
       }
       case 'payroll.query': {
