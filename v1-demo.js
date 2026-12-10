@@ -188,6 +188,23 @@ export function installDemo(role) {
   }
   const opening = saved.opening ??= {id:'CLAIM-'+ 'a'.repeat(32),reference:'AR-AAAAAAAA',company,company_label:'示例公司',state:'pending',phone:null,submitted_at:now(),user:'demo-applicant',person:employee.display_name,revision:1,events:[]};
   const openingGroups = [{id:'WEBITE-GROUP-STORE',label:'店長',role:'store_manager'},{id:'WEBITE-GROUP-HR',label:'HR',role:'hr'}];
+  const permissionSample=samples['permissions.catalog'][''];
+  const permissionGroups=[
+    {id:openingGroups[0].id,label:'店長',active:true,revision:1,native_sync_state:'settled',
+      duties:['store_manager'],capabilities:['attendance.confirm','cost.summary','employment.read']},
+    {...permissionSample.groups[0],label:'人力資源（HR）'},
+    {id:'WEBITE-GROUP-DEMO-ADMIN',label:'超級管理員',active:true,revision:1,native_sync_state:'settled',
+      duties:['super_admin'],capabilities:['grant.write']}
+  ];
+  const demoAccounts=[
+    {user:'demo-store_manager',label:'示例店長',enabled:true,last4:'0019',group:permissionGroups[0]},
+    {user:'demo-hr',label:'示例人力資源',enabled:true,last4:'0045',group:permissionGroups[1]},
+    {user:'demo-retired',label:'示例停用員工',enabled:false,last4:'0072'}
+  ];
+  const accountScope={company,store};
+  const ordinaryScopes=()=>ctx.scope_pairs.filter(pair=>pair.can_read&&(admin||ctx.ui_grants.some(grant=>
+    grant.company===pair.company&&grant.store===pair.store&&grant.capabilities.includes('account.manage'))))
+    .map(({company,store})=>({company,store}));
   const openingStores = ctx.ui_grants.filter(g=>g.company===company&&g.capabilities.includes('account.manage')).map(g=>g.store);
   const validGrant = body => openingGroups.some(g=>g.id===body.group_id&&g.role===body.role)
     &&Array.isArray(body.stores)&&body.stores.includes(store)&&body.stores.every(id=>openingStores.includes(id))&&new Set(body.stores).size===body.stores.length;
@@ -520,14 +537,39 @@ export function installDemo(role) {
         return {records:rows.filter(r=>!q.record_id||q.record_id===r.id).slice(Number(q.offset)||0,(Number(q.offset)||0)+(Number(q.limit)||100))};
       }
       case 'management_operations.overview': return admin&&{active_accounts:7+Number(opening.state==='opened'),pending_openings:Number(opening.state==='pending'),management_reviews:0};
+      case 'management_operations.context': {
+        if(!admin)return;
+        const managerAccount={status:'active',revision:1,person:null,daily_user:null,enabled:true,memberships:[]};
+        return {user:actor,tier:'super_admin',revision:1,idle_seconds:1800,settings_revision:1,
+          accounts:[
+            {...managerAccount,user:actor,login_alias:'demo.admin',kind:'dedicated',tier:'super_admin',display_name:'示例最高管理員'},
+            {...managerAccount,user:'demo-main-admin',login_alias:'demo.main',kind:'ordinary',tier:'main_admin',display_name:'示例主管理員'}
+          ],candidates:[],successor_candidates:[],handovers:[]};
+      }
       case 'account_opening.entry': return q.company ? (q.company===company&&{company,label:'示例公司'}) : {companies:[{company,label:'示例公司'}]};
       case 'account_opening.cases':
         if(!ctx.account_opening_review)return;
         if(q.claim_id)return q.claim_id===opening.id&&q.user===opening.user&&{application:{...opening,claim_revision:1,user_revision:1,employee:{name:employee.display_name,number:employee.employee_no,store,store_label:'示例門店'}},matching:true,groups:openingGroups,stores:openingStores};
         return {applications:[{...opening,employee_no:employee.employee_no}],opened_today:Number(opening.opened_on===day()),active_codes:Number(saved.code?.purpose==='activate'&&saved.code.expires>Date.now())};
       case 'account_access.query': return ctx.account_opening_review&&{candidates:[candidate],records:[],claims:[]};
-      case 'account_recovery.context': return {tier:role,scopes:ctx.scope_pairs,actions:[]};
-      case 'account_recovery.query': return ctx.account_opening_review&&{accounts:[{user:opening.user,person:employee.person_id,login_state:opening.state==='opened'?'active':'pending'}],records:[],candidates:[]};
+      case 'account_recovery.context': return ctx.account_opening_review&&
+        {tier:role,scopes:ordinaryScopes(),actions:[],environment:'synthetic_only'};
+      case 'account_recovery.query': {
+        if(!ctx.account_opening_review)return;
+        let query;
+        try{query=JSON.parse(q.body||'{}')}catch{return;}
+        const {user,limit=100}=query??{};
+        if(!Number.isInteger(limit)||limit<1||limit>100)return;
+        const state=opening.state==='opened'?'active':opening.state==='closed'?'retired':'pending';
+        const result=ordinaryScopes().some(pair=>pair.company===company&&pair.store===store)?[
+          ...demoAccounts.map(({user,label,enabled,last4})=>({user,label,enabled,phone:'+******'+last4,revision:1,person:null,login_state:'active'})),
+          {user:opening.user,label:employee.display_name,enabled:state!=='retired',phone:null,revision:opening.revision,person:employee.person_id,login_state:state}
+        ]:[];
+        return {environment:'synthetic_only',accounts:result.filter(row=>!user||row.user===user).slice(0,limit).map(row=>({
+          ...row,blocked_companies:[],manageable_scopes:[accountScope],can_manage_whole:admin,
+          pending_employments:[],identity_hold:false,session_cleanup:'complete'
+        }))};
+      }
       case 'costs.workspace': {
         if(!hr||!ctx.cost_closing_company_ids.includes(q.company)||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(q.period))return;
         const hasSnapshot=q.company===company&&q.period===sampleMonth;
@@ -610,7 +652,17 @@ export function installDemo(role) {
         }
         return result;
       }
-      case 'permissions.catalog': return {...samples[method][''],can_manage:role==='super_admin',memberships:ctx.memberships};
+      case 'permissions.catalog': return {...permissionSample,...(admin?{groups:permissionGroups}:{}),can_manage:admin,memberships:ctx.memberships};
+      case 'permissions.accounts': {
+        if(!admin)return;
+        const examples=[...demoAccounts,{user:actor,label:'示例最高管理員',enabled:true,group:permissionGroups[2]}];
+        return {environment:'synthetic_only',can_manage:true,accounts:examples.map(({user,label,enabled,group})=>{
+          const grants=group?[{id:'DEMO-GRANT-'+user,role:group.duties[0],group_id:group.id,
+            scope_kind:'pair',scope_key:company+':'+store,...accountScope,capabilities:group.capabilities,denied_capabilities:[],
+            active:enabled,effective:enabled,revision:1,group_revision:1,effective_from:'2026-01-01T00:00:00+08:00',effective_to:null}]:[];
+          return {user,label,active:enabled,revision:1,account_binding:null,grants};
+        })};
+      }
       case 'organization_masters.history': {
         const records=[];
         if(rosterEditor&&q.kind==='position'){

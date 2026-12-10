@@ -326,7 +326,7 @@ html[data-webite-demo] #app .offboarding .departure-footer .next-action button {
   html[data-webite-demo] #app [data-page="roster"] .rd-action-col .rd-view { gap: 3px; }
   html[data-webite-demo] #app [data-page="roster"] .rd-action-col .rd-view svg { width: 10px; }
 
-  html[data-webite-demo] #app .c1-workspace .role-mobile-members li {
+  html[data-webite-demo] #app .c1-workspace .role-directory:not(.roles-settings-layout) .role-mobile-members li {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 

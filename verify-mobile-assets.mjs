@@ -81,6 +81,41 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
           await page.screenshot({ path: join(captures, name + '-店長首頁-390.png'), scale: 'css' });
         }
       }
+      if (['hr','store_manager','super_admin'].includes(role)) {
+        const status=await page.evaluate(async()=>{
+          const read=method=>fetch('/api/method/webite_hr.'+method);
+          return Promise.all(['permissions.accounts','account_recovery.context','management_operations.context']
+            .map(method=>read(method).then(response=>response.status)));
+        });
+        assert.deepEqual(status,role==='super_admin'?[200,200,200]:role==='hr'?[403,200,403]:[403,403,403]);
+      }
+      if (role==='super_admin') {
+        const url=new URL(base);
+        url.searchParams.set('role',role);
+        url.hash='screen/profile';
+        await page.goto(url.href);
+        await page.getByRole('button',{name:'帳戶與角色',exact:true}).click();
+        const modes=page.getByRole('group',{name:'帳戶與角色',exact:true});
+        const roles=page.getByRole('region',{name:'角色權限',exact:true});
+        const row=roles.locator('.role-mobile-members li').first();
+        await row.waitFor();
+        const aligned=await row.evaluate(row=>{
+          const [avatar,name,badge]=Array.from(row.children,element=>element.getBoundingClientRect());
+          return avatar.right<=name.left&&name.right<=badge.left&&badge.bottom<=row.getBoundingClientRect().bottom&&badge.width<75;
+        });
+        assert.equal(aligned,true,name+' role member avatar, name and status must share one row');
+        await roles.getByRole('button',{name:'查看帳戶 示例店長',exact:true}).click();
+        const drawer=roles.getByRole('dialog',{name:'調整成員授權',exact:true});
+        await drawer.getByRole('textbox',{name:'變更原因（必填）',exact:true}).waitFor();
+        await drawer.getByRole('button',{name:'關閉調整成員授權',exact:true}).click();
+        await modes.getByRole('button',{name:'員工帳戶',exact:true}).click();
+        const staff=page.getByRole('region',{name:'員工帳戶清單',exact:true});
+        await staff.getByText('+••••••0045',{exact:false}).filter({visible:true}).waitFor();
+        await modes.getByRole('button',{name:'管理安全',exact:true}).click();
+        await page.getByRole('region',{name:'管理體系帳號',exact:true})
+          .getByRole('rowheader',{name:/示例最高管理員/}).waitFor();
+        assert.deepEqual(await page.getByRole('alert').filter({visible:true}).allTextContents(),[]);
+      }
       if (role === 'hr' || role === 'store_manager') {
         const results = await page.evaluate(async () => {
           const read = (method, query) => fetch('/api/method/webite_hr.'+method+'?'+new URLSearchParams(query));
