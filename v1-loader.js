@@ -3,7 +3,7 @@ const native = ['hr','store_manager','super_admin'].includes(role);
 const asset = './assets/webite_hr/workspace/assets/';
 const style = document.createElement('link');
 style.rel = 'stylesheet';
-style.href = asset + (native ? 'main-9xyReoxx.css' : 'main-BIeBHygT.css');
+style.href = asset + (native ? 'main-wDg__fwo.css' : 'main-BIeBHygT.css');
 document.head.append(style);
 if (!native) {
   const controls = style.cloneNode();
@@ -14,4 +14,4 @@ if (native) {
   const {installDemo} = await import('./v1-demo.js?v=b9ef13033b0a');
   installDemo(role);
 }
-await import(asset + (native ? 'main-CiUEjeLu.js' : 'main-UawrqvfJ.js'));
+await import(asset + (native ? 'main-BWmB5nrv.js' : 'main-UawrqvfJ.js'));
