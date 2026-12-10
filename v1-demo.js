@@ -372,6 +372,16 @@ export function installDemo(role) {
         return {employment_id:employee.employment_id,company:employee.company,panel:q.panel,revision,source_version:'demo-'+revision,fields,...(q.panel==='contact'?{genders:['Female','Male','Other'],photo:photoId(staff)?{id:photoId(staff),name:'示例證件照.png'}:null}:{}),...(q.panel==='employment'?{contract_ids:contract?[contract]:[],material_kinds:staff.documents,has_photo:!!photoId(staff)}:{})};
       }
       case 'people.context': return ctx;
+      case 'renewal.query': {
+        if(!rosterEditor)return;
+        const {person,contract}=firstStaff;
+        const reminders=person.state==='active'&&!visibilityFor(person.employment_id).hidden?[{
+          contract_id:contract,employment_id:person.employment_id,employee_no:person.employee_no,name:person.display_name,
+          company:person.company,store:person.store,contract_end:new Date(Date.parse(day())+12*86400000).toISOString().slice(0,10),
+          can_send:false,handling:'store_paper_renewal'
+        }]:[];
+        return {cases:[],count:0,reminders};
+      }
       case 'account_security_auth.context':
         return admin?{status:'authenticated',tier:ctx.management_tier,user:actor,csrf_token:ctx.csrf_token}:undefined;
       case 'organization.catalog': return catalog;
