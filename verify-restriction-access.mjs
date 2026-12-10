@@ -56,7 +56,7 @@ try{
   const rejectBox=await card.getByRole('button',{name:'拒絕申請'}).boundingBox()
   if(width===1440)assert.ok(Math.abs(inputBox.y-rejectBox.y)<10)
   else assert.ok(inputBox.y+inputBox.height<=rejectBox.y)
-  assert.match(await card.locator('.primary').innerText(),/1 分鐘/)
+  assert.match(await card.locator('.primary').innerText(),width===1440?/1 分鐘/:/1 分）/)
   await shot(width===1440?'S-D04':'S-M03')
   await card.getByRole('button',{name:'批准查看'}).click()
   await card.waitFor({state:'hidden'})
@@ -77,9 +77,10 @@ try{
    continue
   }
   await go('hr','access-reviews')
-  await page.getByRole('button',{name:/已批准/}).first().click()
+  await page.getByRole('group',{name:'申請狀態篩選'}).getByRole('button',{name:/已批准/}).click()
+  await card.getByRole('button',{name:'立即撤銷查看',exact:true}).click()
   await card.getByLabel('審核／撤銷原因').fill('核實已完成')
-  await card.getByRole('button',{name:'撤銷查看'}).click()
+  await card.getByRole('button',{name:'確認撤銷',exact:true}).click()
   await card.waitFor({state:'hidden'})
   await go('store_manager','blacklist')
   await row.waitFor()
