@@ -232,6 +232,7 @@ export function installDemo(role) {
   if(!lineHistory.length)demoScopes.slice(0,3).forEach((pair,i)=>lineHistory.push({company:pair.company,
     line:{line_id:'demo-line-'+i,name:['餐飲門店線','校園服務線','辦公室線'][i],mode:['monthly','quarterly','none'][i],
       stores:[pair.store],active:true,effective_from:'2026-01-01',version:1,reference:'demo-line-'+i+'-1',
+      published_at:day()+'T09:00:00+08:00',actor:'示例設定管理員',
       manager_review:false,review_deadline_day:3,mandatory_months:[],optional_months:[],assignments:[],established_basis:'示例項目線',rotation_statutory_first:null}}));
   function lineWorkspace(q){
     if(!inScope(q))return;
@@ -320,6 +321,8 @@ export function installDemo(role) {
         return {employment_id:employee.employment_id,company:employee.company,panel:q.panel,revision,source_version:'demo-'+revision,fields,...(q.panel==='contact'?{genders:['Female','Male','Other'],photo:photoId(staff)?{id:photoId(staff),name:'示例證件照.png'}:null}:{}),...(q.panel==='employment'?{contract_ids:contract?[contract]:[],material_kinds:staff.documents,has_photo:!!photoId(staff)}:{})};
       }
       case 'people.context': return ctx;
+      case 'account_security_auth.context':
+        return admin?{status:'authenticated',tier:ctx.management_tier,user:actor,csrf_token:ctx.csrf_token}:undefined;
       case 'organization.catalog': return catalog;
       case 'roster_control.visibility':
         return rosterEditor&&staffById(q.employment_id,true)&&{employment_id:q.employment_id,...visibilityFor(q.employment_id),history:[]};
