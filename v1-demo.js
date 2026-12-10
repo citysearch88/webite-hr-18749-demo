@@ -238,7 +238,9 @@ export function installDemo(role) {
     &&Array.isArray(body.stores)&&body.stores.includes(store)&&body.stores.every(id=>openingStores.includes(id))&&new Set(body.stores).size===body.stores.length;
   const candidate = {employee_name:employee.display_name,company,store,source_version:'demo-v1',identity:{employment_id:employee.employment_id,person_id:employee.person_id,employee_no:employee.employee_no}};
   const workDay = day(), sampleMonth = workDay.slice(0,7);
-  const documentIds=['DEMO-PAY-02','DEMO-PAY-04'];
+  const retryPaymentId='DEMO-PAY-03',retryOrganization='DEMO-CORP',retryRecipient='DEMO-DINGTALK-003';
+  const retryStaff=examples[1];
+  const documentIds=['DEMO-PAY-02',retryPaymentId,'DEMO-PAY-04'];
   const payslipDocuments=new Map();
   let preparedPayslipDocuments;
   const downloadedPayslips=new Set();
@@ -364,6 +366,8 @@ export function installDemo(role) {
           delete fields.holder;
         }
         if(q.panel==='mpf'&&staff===firstStaff)Object.assign(fields,{day_30:'2026-01-30',day_60:'2026-03-01',first_due_on:'2026-04-10'});
+        if(q.panel==='dingtalk'&&staff===retryStaff)return {employment_id:employee.employment_id,company:employee.company,panel:q.panel,revision,
+          source_version:'demo-'+revision,organizations:[retryOrganization],fields:{organization_id:retryOrganization,...fields}};
         if(q.panel==='dingtalk'&&staff===firstStaff)return {employment_id:employee.employment_id,company:employee.company,panel:q.panel,revision,source_version:'demo-'+revision,fields,
           attendance_mapping:{last_sync_at:'2026-12-07T01:02:00Z',attendance_group:'示例全職班次'}};
         if(q.panel==='pay'){
@@ -523,6 +527,8 @@ export function installDemo(role) {
         return new Response(file.bytes,{headers:{'Content-Type':'application/pdf',
           'Content-Disposition':'attachment; filename="'+file.document.name+'"'}});
       }
+      case 'payments.query':
+        return hr&&read('payments.workspace',{company,store,period:sampleMonth}).records.find(row=>row.payment_id===q.payment_id);
       case 'payments.workspace': {
         const stores=q.stores?JSON.parse(q.stores):[q.store];
         if(!hr||!Array.isArray(stores)||!stores.length||!stores.every(id=>ctx.scope_pairs.some(pair=>pair.company===q.company&&pair.store===id)))return;
@@ -564,6 +570,10 @@ export function installDemo(role) {
             }
             if(state==='delivered')Object.assign(record.payslip_delivery,
               {channel:'dingtalk',response_at:workDay+' 10:12:00',recipient:'DEMO-DINGTALK-002'});
+            if(record.payment_id===retryPaymentId)record.payslip_delivery=submittedDemoPayslips.has(retryPaymentId)?{state:'accepted'}:{
+              state:'failed',known_not_delivered:true,reason:'PAYSLIP_RECIPIENT_UNVERIFIED',task_id:'DEMO-DT-FAILED-003',
+              response_at:workDay+' 10:12:00',channel:'dingtalk'
+            };
             if(state==='hr_delivery'&&departureDelivery)record.payslip_delivery=departureDelivery;
             if(index>0)record.bank_problem=null;
             records.push(record);
@@ -838,12 +848,13 @@ export function installDemo(role) {
       if(!hr||!key||body.company!==company||!Array.isArray(body.content?.payment_ids))return deny();
       const selected=new Set(body.content.payment_ids);
       const rows=read('payments.workspace',{company,store,period:sampleMonth}).records
-        .filter(row=>selected.has(row.payment_id)&&row.payslip_delivery.state==='ready');
+        .filter(row=>selected.has(row.payment_id)&&(row.payslip_delivery.state==='ready'||
+          row.payment_id===retryPaymentId&&row.payslip_delivery.known_not_delivered&&retryStaff.profile.dingtalk.hk_userid===retryRecipient));
       if(!rows.length||rows.length!==selected.size)return deny();
       const batch_id='DEMO-SLIPS-'+crypto.randomUUID();
       const items=rows.map(row=>({payment_id:row.payment_id,state:'ready',
-        document:{name:'demo-payslip.pdf',version:1,hash:'a'.repeat(64)},
-        binding:{external_user_id:'demo-dingtalk-'+row.employee_no}}));
+        document:row.documents.at(-1)??{name:'demo-payslip.pdf',version:1,hash:'a'.repeat(64)},
+        binding:{external_user_id:row.payment_id===retryPaymentId?retryRecipient:'demo-dingtalk-'+row.employee_no}}));
       payslipPreviews.set(batch_id,{batch_id,revision:1,stage:'previewed',preview_version:batch_id,items,jobs:{}});
       const result={batch_id};receipts.set(key,result);return ok(result);
     }
@@ -1067,6 +1078,10 @@ export function installDemo(role) {
           if(values.name)employee.display_name=values.name;
         }
         Object.assign(profile.contact,values);
+      }else if(item.panel==='dingtalk'&&staff===retryStaff){
+        const {organization_id,hk_userid,zh_userid,evidence_ref}=item.fields;
+        if(!hr||organization_id!==retryOrganization||hk_userid!==retryRecipient||zh_userid||!evidence_ref?.trim())return deny('DINGTALK_BINDING_UNVERIFIED');
+        Object.assign(profile.dingtalk,item.fields,{state:'verified'});
       }else Object.assign(profile[item.panel],item.fields);
       saved.profileRevision=revision+1;
       applyEmployment(employee,profile);
