@@ -792,6 +792,9 @@ export function installDemo(role) {
     }
     const rosterWrite=['roster_registration.maintain','roster_registration.maintenance_pay','roster_registration.save_field','roster_registration.recognize_document','roster_registration.create_employee','roster_registration.preview','roster_registration.select','roster_registration.command'].includes(method);
     const body=JSON.parse(init.body||'{}').body||{}, key=body.idempotency_key;
+    if(method==='payroll_import.lookup'&&Object.hasOwn(body,'company')){
+      return hr&&ctx.scope_pairs.some(pair=>pair.company===body.company)&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(body.period)?ok([]):deny();
+    }
     if(method==='roster_control.command'&&body.action==='set_visibility'){
       const id=body.case_id,hidden=body.content?.hidden;
       if(!rosterEditor||!staffById(id,true)||!key||typeof hidden!=='boolean'||!body.reason?.trim())return deny();
