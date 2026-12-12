@@ -219,11 +219,13 @@ export function installDemo(role) {
   const permissionSample=samples['permissions.catalog'][''];
   const permissionGroups=[
     {id:openingGroups[0].id,label:'店長',active:true,revision:1,native_sync_state:'settled',
-      duties:['store_manager'],capabilities:['attendance.confirm','cost.summary','employment.read']},
-    {...permissionSample.groups[0],label:'人力資源（HR）'},
+      duties:['store_manager'],capabilities:['people.initiate','employee.payroll.home','progress.read','attendance.confirm','cost.summary','employment.read']},
+    {...permissionSample.groups[0],id:openingGroups[1].id,label:'人力資源（HR）',duties:['hr']},
     {id:'WEBITE-GROUP-DEMO-ADMIN',label:'超級管理員',active:true,revision:1,native_sync_state:'settled',
       duties:['super_admin'],capabilities:['grant.write']}
   ];
+  const permissionEdits=saved.permissionEdits??={};
+  for(const g of permissionGroups)Object.assign(g,permissionEdits[g.id]);
   const demoAccounts=[
     {user:'demo-store_manager',label:'示例店長',enabled:true,last4:'0019',group:permissionGroups[0]},
     {user:'demo-hr',label:'示例人力資源',enabled:true,last4:'0045',group:permissionGroups[1]},
@@ -416,6 +418,7 @@ export function installDemo(role) {
             if(visibilityFor(person.employment_id).hidden)return {...person,hidden:true};
             if(!q.employment_id&&rosterEditor&&person===firstStaff.person)return {...person,recorded_salary_rank:1,recorded_salary_total:'18600',
               roster_followups:person.state==='active'?[{entry_id:person.employment_id,kind:'contract',due_on:new Date(Date.parse(day())+12*86400000).toISOString().slice(0,10),days:12,overdue:false}]:[]};
+            if(manager&&q.employment_id)person={...person,manager_phone:profile.contact?.phone??null};
             if(!q.employment_id||!profile.pay?.salary||!(rosterEditor||manager&&ctx.ui_grants.some(g=>g.company===person.company&&g.store===person.store&&g.capabilities.includes('employee.payroll.home'))))return person;
             const {pay_basis,salary,allowance,effective_on}=profile.pay;
             return {...person,effective_pay:{state:'effective',effective_on,terms:{pay_basis,salary,allowance,currency:'HKD'}}};
@@ -653,7 +656,10 @@ export function installDemo(role) {
           manager&&row.state==='active'?[row]:[];
         return {records:rows.filter(r=>!q.record_id||q.record_id===r.id).slice(Number(q.offset)||0,(Number(q.offset)||0)+(Number(q.limit)||100))};
       }
-      case 'management_operations.overview': return admin&&{active_accounts:7+Number(opening.state==='opened'),pending_openings:Number(opening.state==='pending'),management_reviews:0};
+      case 'management_operations.overview': return admin&&{stores:catalog.stores.filter(s=>s.active).length,recent:[
+        {at:day()+' 10:24',actor:'示例管理員',target:'示例店長',action:'調整權限'},
+        {at:day()+' 09:35',actor:'示例管理員',target:'示例人力資源',action:'核准開通'}
+      ],active_accounts:2+Number(opening.state==='opened'),pending_openings:Number(opening.state==='pending'),management_reviews:0};
       case 'management_operations.context': {
         if(!admin)return;
         const managerAccount={status:'active',revision:1,person:null,daily_user:null,enabled:true,memberships:[]};
@@ -769,15 +775,21 @@ export function installDemo(role) {
         }
         return result;
       }
-      case 'permissions.catalog': return {...permissionSample,...(admin?{groups:permissionGroups}:{}),can_manage:admin,memberships:ctx.memberships};
+      case 'permissions.catalog': return {...permissionSample,...(admin?{groups:permissionGroups,functions:[...new Set([
+        ...permissionGroups.slice(0,2).flatMap(g=>g.capabilities),'progress.read','attendance.confirm','attendance.submit','account.manage',
+        'employment.change','employment.publish','roster.export','departure.handover','absence.review','attendance.import','employee.payroll.full',
+        'payroll.calculate','payment.export','cost.summary'])].map(id=>({id,available:true,implementation:'demo'}))}:{}),can_manage:admin,memberships:ctx.memberships};
+      case 'permissions.lookup': return admin&&(receipts.get(q.preview_ref||q.idempotency_key)??{preview:null,result:null});
       case 'permissions.accounts': {
         if(!admin)return;
         const examples=[...demoAccounts,{user:actor,label:'示例最高管理員',enabled:true,group:permissionGroups[2]}];
         return {environment:'synthetic_only',can_manage:true,accounts:examples.map(({user,label,enabled,group})=>{
-          const grants=group?[{id:'DEMO-GRANT-'+user,role:group.duties[0],group_id:group.id,
-            scope_kind:'pair',scope_key:company+':'+store,...accountScope,capabilities:group.capabilities,denied_capabilities:[],
-            active:enabled,effective:enabled,revision:1,group_revision:1,effective_from:'2026-01-01T00:00:00+08:00',effective_to:null}]:[];
-          return {user,label,active:enabled,revision:1,account_binding:null,grants};
+          const assignment=permissionEdits[user];
+          if(assignment)group=permissionGroups.find(g=>g.id===assignment.group_id);
+          const grants=group?(assignment?.stores??[store]).map(id=>({id:'DEMO-GRANT-'+user+id,role:group.duties[0],group_id:group.id,
+            scope_kind:'pair',scope_key:company+':'+id,company,store:id,capabilities:group.capabilities,denied_capabilities:[],
+            active:enabled,effective:enabled,revision:1,group_revision:1,effective_from:'2026-01-01T00:00:00+08:00',effective_to:null})):[];
+          return {user,label,last_login:day()+' 09:45',active:enabled,revision:assignment?.revision??1,account_binding:null,grants};
         })};
       }
       case 'organization_masters.history': {
@@ -815,6 +827,33 @@ export function installDemo(role) {
     }
     const rosterWrite=['roster_registration.maintain','roster_registration.maintenance_pay','roster_registration.save_field','roster_registration.recognize_document','roster_registration.create_employee','roster_registration.preview','roster_registration.select','roster_registration.command'].includes(method);
     const body=JSON.parse(init.body||'{}').body||{}, key=body.idempotency_key;
+    if(admin&&method==='permissions.preview'&&['save_stores','save_group'].includes(body.action)){
+      const group=permissionGroups.find(g=>g.id===body.group_id);
+      if(!group||!openingGroups.some(g=>g.id===group.id))return deny();
+      const accounts=read('permissions.accounts',{}).accounts, isGroup=body.action==='save_group';
+      const rows=accounts.flatMap(a=>a.grants.map(r=>({...r,user:a.user})));
+      const affected=rows.filter(r=>isGroup?r.group_id===group.id:r.user===body.user&&(r.group_id!==group.id||!body.stores.includes(r.store)));
+      if(!isGroup)for(const id of body.stores){
+        if(!rows.some(r=>r.user===body.user&&r.group_id===group.id&&r.store===id))
+          affected.push({id:'demo-'+id,user:body.user,company,store:id,scope_kind:'pair',group_id:group.id,active:false,effective_from:null,effective_to:null,revision:0});
+      }
+      const preview_ref='PERMISSION-PREVIEW-'+crypto.randomUUID().replaceAll('-','');
+      const preview={preview_ref,change:body,version:'demo-v1',before:isGroup?{...group}:null,affected,dynamic_scope:'demo'};
+      const rec={preview,result:null};
+      receipts.set(preview_ref,rec);receipts.set(key,rec);return ok(preview);
+    }
+    if(admin&&method==='account_security_auth.step_up'&&receipts.has(body.preview_ref))
+      return ok({proof_id:'demo',proof_token:'demo'});
+    if(admin&&method==='permissions.command'){
+      const rec=receipts.get(body.preview_ref);
+      if(!rec||body.proof?.proof_id!=='demo')return deny();
+      const change=rec.preview.change,isGroup=change.action==='save_group';
+      const id=isGroup?change.group_id:change.user,revision=change.expected_revision+1;
+      permissionEdits[id]=isGroup?{capabilities:change.capabilities,revision}:{stores:change.stores,group_id:change.group_id,revision};
+      if(isGroup)Object.assign(permissionGroups.find(g=>g.id===id),permissionEdits[id]);
+      rec.result={resource_type:isGroup?'Role Profile':'User',resource_id:id,revision,replayed:false};
+      persist();return ok(rec.result);
+    }
     if(method==='payroll_import.lookup'&&Object.hasOwn(body,'company')){
       return hr&&ctx.scope_pairs.some(pair=>pair.company===body.company)&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(body.period)?ok([]):deny();
     }
@@ -1133,7 +1172,7 @@ export function installDemo(role) {
       applyEmployment(employee,profile);
       result={employment_id:employee.employment_id,panel:item.panel};
     }else if(method==='account_opening.verify_roster'||method==='account_opening.register'){
-      const matched=body.company===company&&body.employee_no===employee.employee_no&&body.chinese_name===employee.display_name&&body.identity_last4==='0001';
+      const matched=body.employee_no===employee.employee_no&&body.chinese_name===employee.display_name&&body.identity_last4==='0001';
       return ok(matched&&method.endsWith('.register')?{matched,application_id:opening.id,status:opening.state}:{matched});
     }else if(method==='account_opening.approve'){
       if(body.user!==opening.user||body.claim_id!==opening.id||opening.revision!==body.revision||opening.state!=='pending'||!validGrant(body)||!body.reason?.trim())return deny();

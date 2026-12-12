@@ -58,7 +58,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         url.hash = 'screen/' + section;
         const label = name + ' ' + role + '/' + section;
         assert.equal((await page.goto(url.href)).status(), 200, label);
-        await page.locator('.app-shell[data-page="'+section+'"]').waitFor().catch(error=>{
+        await page.locator(role==='super_admin'&&section==='home'?'.admin-workspace':'.app-shell[data-page="'+section+'"]').waitFor().catch(error=>{
           throw new Error(label+' did not open at '+page.url(),{cause:error});
         });
         if (section==='home' && ['hr','store_manager'].includes(role)) {
@@ -99,18 +99,14 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         await page.getByRole('button',{name:'帳戶與角色',exact:true}).click();
         const modes=page.getByRole('group',{name:'帳戶與角色',exact:true});
         const roles=page.getByRole('region',{name:'角色權限',exact:true});
-        const row=roles.locator('.role-mobile-members li').first();
-        await row.waitFor();
-        const aligned=await row.evaluate(row=>{
-          const [avatar,name,badge]=Array.from(row.children,element=>element.getBoundingClientRect());
-          return avatar.right<=name.left&&name.right<=badge.left&&badge.bottom<=row.getBoundingClientRect().bottom&&badge.width<75;
-        });
-        assert.equal(aligned,true,name+' role member avatar, name and status must share one row');
-        assert.equal(await row.locator('.mobile-initial').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(231, 240, 250)');
-        await roles.getByRole('button',{name:'查看帳戶 示例店長',exact:true}).click();
-        const drawer=roles.getByRole('dialog',{name:'調整成員授權',exact:true});
-        await drawer.getByRole('textbox',{name:'變更原因（必填）',exact:true}).waitFor();
-        await drawer.getByRole('button',{name:'關閉調整成員授權',exact:true}).click();
+        await roles.getByRole('button',{name:/組內成員/}).waitFor();
+        await modes.getByRole('button',{name:'用戶管理',exact:true}).click();
+        const row=roles.locator('.admin-row:not(.admin-head)').filter({hasText:'示例店長'}).first();
+        await row.getByRole('button',{name:/管理/}).click();
+        const drawer=roles.getByRole('dialog',{name:'管理用戶',exact:true});
+        await drawer.getByLabel('變更原因').waitFor();
+        assert.equal(await drawer.locator('.admin-store-list input:checked').count(),1);
+        await drawer.getByRole('button',{name:'關閉管理用戶',exact:true}).click();
         await modes.getByRole('button',{name:'員工帳戶',exact:true}).click();
         const staff=page.getByRole('region',{name:'員工帳戶清單',exact:true});
         await staff.getByText('+••••••0045',{exact:false}).filter({visible:true}).waitFor();
