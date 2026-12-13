@@ -10,8 +10,22 @@ if (!native) {
   controls.href = asset + 'workspace-controls-2c4b6408e1ea.css';
   document.head.append(controls);
 }
-if (native) {
-  const {installDemo} = await import('./v1-demo.js?v=0ce2031b9f9b');
-  installDemo(role);
+try {
+  if (!role) throw new Error('Demo role unavailable');
+  if (native) {
+    const {installDemo} = await import('./v1-demo.js?v=0ce2031b9f9b');
+    installDemo(role);
+  }
+  await import(asset + (native ? 'main-D-YWsj-k.js' : 'main-UawrqvfJ.js'));
+} catch (error) {
+  const status = document.querySelector('#app [role="status"]');
+  if (status) {
+    status.textContent = '展示版載入失敗，請檢查網絡連線。';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = '重新載入';
+    retry.addEventListener('click', () => location.reload());
+    status.append(retry);
+  }
+  throw error;
 }
-await import(asset + (native ? 'main-zb0zB5TJ.js' : 'main-UawrqvfJ.js'));

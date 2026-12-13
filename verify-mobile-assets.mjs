@@ -37,6 +37,10 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
       deviceScaleFactor: 3, userAgent: agent, locale: 'zh-HK',
     });
     page.setDefaultTimeout(12000);
+    await page.route('**/roster-workbook.js', route => route.abort(), {times:1});
+    await page.goto(base.href);
+    await page.getByRole('button',{name:'重新載入',exact:true}).click();
+    await page.locator('.app-shell[data-page="home"]').waitFor();
     const failedImages = [];
     const cancelledImages = new Set();
     page.on('response', response => {
@@ -62,7 +66,13 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
           throw new Error(label+' did not open at '+page.url(),{cause:error});
         });
         if (section==='home' && ['hr','store_manager'].includes(role)) {
-          assert.equal(await page.locator('.ops-shell .m-brand img:visible,.v1-mobile-brand img:visible,.m-nav:visible').count(),0,label);
+          assert.equal(await page.locator('.v1-mobile-brand img:visible,.m-nav:visible').count(),0,label);
+          const brand = page.locator('.ops-shell .m-brand img:visible');
+          assert.equal(await brand.count(),role==='store_manager'?1:0,label);
+          if(role==='store_manager'){
+            assert.deepEqual(await brand.evaluate(img=>[img.offsetWidth,img.offsetHeight,img.alt]),[28,28,'Webite HR'],label);
+            assert.match(await brand.getAttribute('src'),/hrms-logo-.*\.jpg$/,label);
+          }
           const nav=page.locator('.cream-mobile-navigation:visible button');
           assert.deepEqual(await nav.allTextContents(),['首頁','考勤','花名冊',role==='hr'?'薪酬':'成本','個人']);
         }
