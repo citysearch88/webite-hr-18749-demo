@@ -168,6 +168,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
           orgUrl.searchParams.set('role',role);
           orgUrl.hash='screen/profile';
           await page.goto(orgUrl.href);
+          await page.getByRole('button',{name:'設定中心',exact:true}).click();
           await page.getByRole('button',{name:'組織架構',exact:true}).click();
           const list=page.locator('.org-mobile-groups');
           await list.getByRole('heading',{name:/示例機構甲/}).waitFor();

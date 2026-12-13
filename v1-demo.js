@@ -120,9 +120,9 @@ export function installDemo(role) {
   }
   applyEmployment(employee,profile);
   const exportRequests=saved.exportRequests??=[];
-  const exportCells=({person,profile,syntheticIdentity})=>({...person,salary:profile.pay?.salary,allowance:profile.pay?.allowance,pay_basis:profile.pay?.pay_basis,
+  const exportCells=({person,profile,syntheticIdentity})=>({...person,phone:profile.contact?.phone||"0000 0000",salary:profile.pay?.salary,allowance:profile.pay?.allowance,pay_basis:profile.pay?.pay_basis,
     currency:'HKD',salary_effective_on:profile.pay?.effective_on,identity:syntheticIdentity,address:person===employee?'示例地址':profile.contact?.address,bank_name:profile.bank?.bank_name,bank_account:profile.bank?.account});
-  const exportFields=['employee_no','display_name','company','store','salary','allowance','pay_basis','currency','salary_effective_on','identity','address','bank_name','bank_account'];
+  const exportFields=['position','employment_type','start_date','phone','employee_no','display_name','company','store','salary','allowance','pay_basis','currency','salary_effective_on','identity','address','bank_name','bank_account'];
   function validExport(selection){
     const ids=selection?.employee_ids, fields=selection?.fields;
     return Array.isArray(ids)&&ids.length>0&&ids.length<=200&&new Set(ids).size===ids.length&&ids.every(id=>{
@@ -143,7 +143,7 @@ export function installDemo(role) {
       termination_date:i===6?'2026-03-31':null};
     return {person,profile:{employment:{company,store,position:person.position,employment_type:person.employment_type,
       effective_on:person.start_date,termination_date:person.termination_date},pay:{},bank:{},contact:{},mpf:{},dingtalk:{},other:{}},
-      documents:[],contract:null,syntheticIdentity:null};
+      documents:['contract','identity','bank','address'],contract:'DEMO-CONTRACT-'+serial,syntheticIdentity:'DEMO-ID-'+serial};
   });
   for(const row of [...examples,...registrations])applyEmployment(row.person,row.profile);
   const rosterVisibility=saved.rosterVisibility??={};
@@ -231,6 +231,10 @@ export function installDemo(role) {
     {user:'demo-hr',label:'示例人力資源',enabled:true,last4:'0045',group:permissionGroups[1]},
     {user:'demo-retired',label:'示例停用員工',enabled:false,last4:'0072'}
   ];
+  const storeSettings=saved.mobileStores??={companies:catalog.companies,positions:catalog.positions,
+    stores:catalog.stores.filter(s=>s.kind!=='office').map((s,i)=>({...s,code:s.code||'HK-'+(100+i),category:'store',kind:'store',manager_name:'示例店長',address:'示例街 '+(i+1)+' 號',contact_phone:'0000 0000'})),
+    company_stores:catalog.companies.map(c=>({company:c.id,stores:catalog.company_stores.filter(r=>r.company===c.id)}))};
+  let storeDraft;
   const accountScope={company,store};
   const ordinaryScopes=()=>ctx.scope_pairs.filter(pair=>pair.can_read&&(admin||ctx.ui_grants.some(grant=>
     grant.company===pair.company&&grant.store===pair.store&&grant.capabilities.includes('account.manage'))))
@@ -395,6 +399,7 @@ export function installDemo(role) {
         }
         return {employment_id:employee.employment_id,company:employee.company,panel:q.panel,revision,source_version:'demo-'+revision,fields,...(q.panel==='contact'?{genders:['Female','Male','Other'],photo:photoId(staff)?{id:photoId(staff),name:'示例證件照.png'}:null}:{}),...(q.panel==='employment'?{contract_ids:contract?[contract]:[],material_kinds:staff.documents,has_photo:!!photoId(staff)}:{})};
       }
+      case 'account_auth.profile': return {name:hr?'黃嘉欣':'林俊傑',display_name:saved[role+'Name']||(hr?'黃嘉欣':'林俊傑'),login_alias:'demo.'+role,phone:'•••• 0000',employee_no:hr?'HR001':'MK001',password_enabled:true,trusted_device:true};
       case 'people.context': return ctx;
       case 'renewal.query': {
         if(!rosterEditor)return;
@@ -408,6 +413,7 @@ export function installDemo(role) {
       }
       case 'account_security_auth.context':
         return admin?{status:'authenticated',tier:ctx.management_tier,user:actor,csrf_token:ctx.csrf_token}:undefined;
+      case 'organization_masters.catalog':return hr?storeSettings:undefined;
       case 'organization.catalog': return catalog;
       case 'roster_control.visibility':
         return rosterEditor&&staffById(q.employment_id,true)&&{employment_id:q.employment_id,...visibilityFor(q.employment_id),history:[]};
@@ -418,7 +424,13 @@ export function installDemo(role) {
             if(visibilityFor(person.employment_id).hidden)return {...person,hidden:true};
             if(!q.employment_id&&rosterEditor&&person===firstStaff.person)return {...person,recorded_salary_rank:1,recorded_salary_total:'18600',
               roster_followups:person.state==='active'?[{entry_id:person.employment_id,kind:'contract',due_on:new Date(Date.parse(day())+12*86400000).toISOString().slice(0,10),days:12,overdue:false}]:[]};
-            if(manager&&q.employment_id)person={...person,manager_phone:profile.contact?.phone??null};
+            if(manager&&q.employment_id){
+              person={...person,manager_phone:profile.contact?.phone||'0000 0000'};
+              if(!profile.pay?.salary&&examples.some(r=>r.person.employment_id===person.employment_id)){
+                const pt=person.employment_type==='Part-time';
+                profile={...profile,pay:{pay_basis:pt?'hourly':'monthly',salary:pt?'65':'18000',allowance:pt?'0':'800',effective_on:person.start_date}};
+              }
+            }
             if(!q.employment_id||!profile.pay?.salary||!(rosterEditor||manager&&ctx.ui_grants.some(g=>g.company===person.company&&g.store===person.store&&g.capabilities.includes('employee.payroll.home'))))return person;
             const {pay_basis,salary,allowance,effective_on}=profile.pay;
             return {...person,effective_pay:{state:'effective',effective_on,terms:{pay_basis,salary,allowance,currency:'HKD'}}};
@@ -683,6 +695,13 @@ export function installDemo(role) {
         try{query=JSON.parse(q.body||'{}')}catch{return;}
         const {user,limit=100}=query??{};
         if(!Number.isInteger(limit)||limit<1||limit>100)return;
+        if(query.directory&&hr){
+          const groups=permissionGroups.slice(0,2),choices=[...new Set(ordinaryScopes().map(p=>p.store))];
+          return {groups,choices,accounts:demoAccounts.filter(a=>a.user!=='demo-hr'&&(!user||a.user===user)).map(a=>({
+            user:a.user,label:a.label,enabled:a.enabled,editable:a.enabled,employee_no:'DEMO'+a.last4,stores:a.enabled?saved.scopeStores||[store]:[],
+            revision:saved.scopeRev||1,groups:a.group?[a.group.id]:[],capabilities:a.group?.capabilities||[]
+          }))};
+        }
         const state=opening.state==='opened'?'active':opening.state==='closed'?'retired':'pending';
         const result=ordinaryScopes().some(pair=>pair.company===company&&pair.store===store)?[
           ...demoAccounts.map(({user,label,enabled,last4})=>({user,label,enabled,phone:'+******'+last4,revision:1,person:null,login_state:'active'})),
@@ -827,6 +846,22 @@ export function installDemo(role) {
     }
     const rosterWrite=['roster_registration.maintain','roster_registration.maintenance_pay','roster_registration.save_field','roster_registration.recognize_document','roster_registration.create_employee','roster_registration.preview','roster_registration.select','roster_registration.command'].includes(method);
     const body=JSON.parse(init.body||'{}').body||{}, key=body.idempotency_key;
+    if(hr&&method==='account_recovery.save_stores'){
+      if(body.user!=='demo-store_manager'||body.expected_revision!==(saved.scopeRev||1)||!body.stores?.length||!body.stores.every(s=>ordinaryScopes().some(p=>p.store===s)))return deny();
+      saved.scopeStores=body.stores;saved.scopeRev=body.expected_revision+1;persist();return ok({stores:body.stores,revision:saved.scopeRev});
+    }
+    if(hr&&method==='organization_masters.preview'){
+      storeDraft=body;return ok({publishable:true,permission_delta:[],preview_ref:key});
+    }
+    if(hr&&method==='organization_masters.command'&&storeDraft&&body.preview_ref===storeDraft.idempotency_key){
+      for(const c of storeDraft.changes){
+        if(c.action==='save_master')Object.assign(storeSettings.stores.find(r=>r.id===c.id),c,{revision:c.expected_revision+1});
+        if(c.action==='set_company_stores')storeSettings.company_stores.find(r=>r.company===c.id).stores=c.store_ids.map(store=>({store,active:true}));
+      }
+      storeDraft=null;persist();return ok({replayed:false});
+    }
+    if(method==='account_auth.save_profile'){saved[role+'Name']=body.display_name;persist();return ok({display_name:body.display_name})}
+    if(method==='account_auth.change_password')return ok({status:'login_required'});
     if(admin&&method==='permissions.preview'&&['save_stores','save_group'].includes(body.action)){
       const group=permissionGroups.find(g=>g.id===body.group_id);
       if(!group||!openingGroups.some(g=>g.id===group.id))return deny();
