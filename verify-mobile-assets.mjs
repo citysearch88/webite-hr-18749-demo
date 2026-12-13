@@ -62,10 +62,9 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
           throw new Error(label+' did not open at '+page.url(),{cause:error});
         });
         if (section==='home' && ['hr','store_manager'].includes(role)) {
-          const logo=page.locator(role==='store_manager'?'.ops-shell .m-brand img':'.v1-mobile-brand img');
-          await logo.waitFor({state:'attached'});
-          assert.ok(sameSiteAsset(await logo.evaluate(img=>img.src)),label+' logo');
-          await logo.evaluate(img=>img.decode());
+          assert.equal(await page.locator('.ops-shell .m-brand img:visible,.v1-mobile-brand img:visible,.m-nav:visible').count(),0,label);
+          const nav=page.locator('.cream-mobile-navigation:visible button');
+          assert.deepEqual(await nav.allTextContents(),['首頁','考勤','花名冊',role==='hr'?'薪酬':'成本','個人']);
         }
         if (section === 'home') {
           const favicon = await page.locator('link[rel="icon"]').evaluate(link => link.href);
@@ -237,7 +236,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
       const image = await page.request.get(url);
       assert.ok(image.ok() && image.headers()['content-type']?.startsWith('image/'), name + ' cancelled image unavailable');
     }
-    console.log('PASS ' + name + ' at 390px · 7 role homepages and 7 work pages · logos and images');
+    console.log('PASS ' + name + ' at 390px · 7 role homepages and 7 work pages · navigation and images');
   } finally {
     await browser.close();
   }

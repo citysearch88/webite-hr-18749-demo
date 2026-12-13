@@ -563,6 +563,10 @@ export function installDemo(role) {
         }
         const inSampleScope=q.company===company&&q.store===store&&(!q.employment_id||q.employment_id===employee.employment_id);
         const records=inSampleScope&&q.period===sampleMonth?[payroll]:[];
+        if(q.monthly_summary==='1'&&records.length)records[0]={...payroll,summary:{
+          amount:calculation.net_pay,payment_method:'bank_transfer',employment_type:employee.employment_type,
+          ready:calculation.ready,missing_bank:false,source_version:calculation.source_version
+        }};
         if(inSampleScope&&q.wage_basis==='1'){
           const end=Date.UTC(sampleYear,sampleMonthNumber-1,1);
           const previous=new Date(Date.UTC(sampleYear,sampleMonthNumber-2,1)).toISOString().slice(0,7);
