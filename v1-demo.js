@@ -226,6 +226,12 @@ export function installDemo(role) {
   ];
   const permissionEdits=saved.permissionEdits??={};
   for(const g of permissionGroups)Object.assign(g,permissionEdits[g.id]);
+  if(manager&&permissionEdits[actor]?.stores){
+    const grant=ctx.ui_grants[0];
+    const stores=permissionEdits[actor].stores.filter(id=>catalog.company_stores.some(p=>p.active&&p.company===company&&p.store===id));
+    ctx.ui_grants=stores.map(store=>({...grant,store}));
+    ctx.scope_pairs=stores.map(store=>({company,store,can_read:true,can_publish:false}));
+  }
   const demoAccounts=[
     {user:'demo-store_manager',label:'示例店長',enabled:true,last4:'0019',group:permissionGroups[0]},
     {user:'demo-hr',label:'示例人力資源',enabled:true,last4:'0045',group:permissionGroups[1]},
@@ -234,6 +240,10 @@ export function installDemo(role) {
   const storeSettings=saved.mobileStores??={companies:catalog.companies,positions:catalog.positions,
     stores:catalog.stores.filter(s=>s.kind!=='office').map((s,i)=>({...s,code:s.code||'HK-'+(100+i),category:'store',kind:'store',manager_name:'示例店長',address:'示例街 '+(i+1)+' 號',contact_phone:'0000 0000'})),
     company_stores:catalog.companies.map(c=>({company:c.id,stores:catalog.company_stores.filter(r=>r.company===c.id)}))};
+  for(const target of catalog.stores){
+    const details=storeSettings.stores.find(s=>s.id===target.id);
+    if(details)Object.assign(target,{label:details.label,code:details.code,address:details.address,manager_name:details.manager_name,contact_phone:details.contact_phone});
+  }
   let storeDraft;
   const accountScope={company,store};
   const ordinaryScopes=()=>ctx.scope_pairs.filter(pair=>pair.can_read&&(admin||ctx.ui_grants.some(grant=>
@@ -665,7 +675,7 @@ export function installDemo(role) {
           source_summary:rosterEditor?'已完成人員身份核對':undefined,listed_on:restriction.listed_on,expires_on:restriction.expires_on,state:restriction.expires_on<day()?'expired':restriction.state,can_request_reason:activeRestriction()};
         const former={...row,id:'SYNTHETIC-RELEASED',name:'示例已解除人員',source_summary:'完成核對，已解除限制',state:'released',can_request_reason:false};
         const rows=rosterEditor?[row,former].map(r=>({...r,can_manage:r.id===restrictionId&&r.state==='active',subject:{origin_kind:'former_employee',origin_date:r.listed_on,employment_id:null}})):
-          manager&&row.state==='active'?[row]:[];
+          manager&&inScope(row)&&row.state==='active'?[row]:[];
         return {records:rows.filter(r=>!q.record_id||q.record_id===r.id).slice(Number(q.offset)||0,(Number(q.offset)||0)+(Number(q.limit)||100))};
       }
       case 'management_operations.overview': return admin&&{stores:catalog.stores.filter(s=>s.active).length,recent:[
@@ -698,8 +708,8 @@ export function installDemo(role) {
         if(query.directory&&hr){
           const groups=permissionGroups.slice(0,2),choices=[...new Set(ordinaryScopes().map(p=>p.store))];
           return {groups,choices,accounts:demoAccounts.filter(a=>a.user!=='demo-hr'&&(!user||a.user===user)).map(a=>({
-            user:a.user,label:a.label,enabled:a.enabled,editable:a.enabled,employee_no:'DEMO'+a.last4,stores:a.enabled?saved.scopeStores||[store]:[],
-            revision:saved.scopeRev||1,groups:a.group?[a.group.id]:[],capabilities:a.group?.capabilities||[]
+            user:a.user,label:a.label,enabled:a.enabled,editable:a.enabled,employee_no:'DEMO'+a.last4,stores:a.enabled?permissionEdits[a.user]?.stores||[store]:[],
+            revision:permissionEdits[a.user]?.revision||1,groups:a.group?[a.group.id]:[],capabilities:a.group?.capabilities||[]
           }))};
         }
         const state=opening.state==='opened'?'active':opening.state==='closed'?'retired':'pending';
@@ -847,8 +857,10 @@ export function installDemo(role) {
     const rosterWrite=['roster_registration.maintain','roster_registration.maintenance_pay','roster_registration.save_field','roster_registration.recognize_document','roster_registration.create_employee','roster_registration.preview','roster_registration.select','roster_registration.command'].includes(method);
     const body=JSON.parse(init.body||'{}').body||{}, key=body.idempotency_key;
     if(hr&&method==='account_recovery.save_stores'){
-      if(body.user!=='demo-store_manager'||body.expected_revision!==(saved.scopeRev||1)||!body.stores?.length||!body.stores.every(s=>ordinaryScopes().some(p=>p.store===s)))return deny();
-      saved.scopeStores=body.stores;saved.scopeRev=body.expected_revision+1;persist();return ok({stores:body.stores,revision:saved.scopeRev});
+      if(body.user!=='demo-store_manager'||body.expected_revision!==(permissionEdits[body.user]?.revision||1)||!body.stores?.length||!body.stores.every(s=>ordinaryScopes().some(p=>p.store===s)))return deny();
+      const revision=body.expected_revision+1;
+      permissionEdits[body.user]={stores:body.stores,revision,group_id:permissionGroups[0].id};
+      persist();return ok({stores:body.stores,revision});
     }
     if(hr&&method==='organization_masters.preview'){
       storeDraft=body;return ok({publishable:true,permission_delta:[],preview_ref:key});

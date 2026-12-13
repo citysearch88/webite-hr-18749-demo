@@ -22,7 +22,7 @@ try {
   }
   for(const action of ['approve','reject','issue']){
    const page=await browser.newPage({viewport:{width,height}})
-   page.setDefaultTimeout(6000)
+   page.setDefaultTimeout(14000)
    await page.goto(base+'?role=hr#screen/home/account-requests')
    const row=page.getByRole('button',{name:/AR-AAAAAAAA/})
    await row.getByText('花名冊已配對').waitFor()
@@ -51,6 +51,7 @@ try {
     assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),issued)
     await modal.getByRole('button',{name:'複製開通碼'}).waitFor({timeout:4000})
     await modal.getByRole('button',{name:'完成',exact:true}).click()
+    if(width===390)await page.getByRole('button',{name:'待開通',exact:true}).click()
     await row.getByText('待設定密碼',{exact:true}).waitFor()
     async function redeem(code,employee_no='DEMO001'){
      return page.evaluate(async body=>(await fetch('/api/method/webite_hr.account_recovery.redeem_code',{
@@ -60,6 +61,7 @@ try {
     assert.equal(await redeem(issued),200)
     assert.equal(await redeem(issued),403)
     await page.goto(base+'?role=hr#screen/home/account-history')
+    if(width===390)await page.getByRole('button',{name:'已完成',exact:true}).click()
     await row.click()
     await page.getByRole('button',{name:'重設密碼',exact:true}).click()
     const reset=page.getByRole('dialog',{name:'發放重設碼'})

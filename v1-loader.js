@@ -11,7 +11,7 @@ if (!native) {
   document.head.append(controls);
 }
 if (native) {
-  const {installDemo} = await import('./v1-demo.js?v=4fb3827d8f21');
+  const {installDemo} = await import('./v1-demo.js?v=eaa0e83ff7d3');
   installDemo(role);
 }
 await import(asset + (native ? 'main-DvHD3-As.js' : 'main-UawrqvfJ.js'));
