@@ -14,4 +14,4 @@ if (native) {
   const {installDemo} = await import('./v1-demo.js?v=44f0e94ba5b8');
   installDemo(role);
 }
-await import(asset + (native ? 'main-DrwjZ0FY.js' : 'main-UawrqvfJ.js'));
+await import(asset + (native ? 'main-DNZ7oXah.js' : 'main-UawrqvfJ.js'));
