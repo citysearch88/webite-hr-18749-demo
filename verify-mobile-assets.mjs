@@ -62,7 +62,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
           throw new Error(label+' did not open at '+page.url(),{cause:error});
         });
         if (section==='home' && ['hr','store_manager'].includes(role)) {
-          const logo=page.locator('.v1-mobile-brand img');
+          const logo=page.locator(role==='store_manager'?'.ops-shell .m-brand img':'.v1-mobile-brand img');
           await logo.waitFor({state:'attached'});
           assert.ok(sameSiteAsset(await logo.evaluate(img=>img.src)),label+' logo');
           await logo.evaluate(img=>img.decode());

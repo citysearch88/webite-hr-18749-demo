@@ -17,7 +17,7 @@ export async function rosterExport(headers,rows,title='花名冊'){
  return {name:'花名冊總表.xlsx',mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',data:btoa(Array.from(bytes,b=>String.fromCharCode(b)).join('')),
   hash:Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join(''),count:rows.length};
 }
-function zipText(entries){
+export function zipText(entries){
 function utf8(s) {
     const bytes=[];
     for (const ch of s) {

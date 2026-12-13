@@ -1,3 +1,4 @@
+import {installCosts} from './v1-ops.js?v=35d8cfa1572f';
 import {attendanceDemo} from './attendance-demo.js?v=d98824feeb18';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
@@ -841,6 +842,7 @@ export function installDemo(role) {
       default: return samples[method]?.[params.toString()];
     }
   }
+  const ops=installCosts(ctx,hr,manager,day());
   window.fetch = async (input,init={}) => {
     const url=new URL(input instanceof Request?input.url:input,location.href);
     if(url.origin!==location.origin || !url.pathname.startsWith('/api/method/'))return legacyFetch(input,init);
@@ -856,6 +858,10 @@ export function installDemo(role) {
     }
     const rosterWrite=['roster_registration.maintain','roster_registration.maintenance_pay','roster_registration.save_field','roster_registration.recognize_document','roster_registration.create_employee','roster_registration.preview','roster_registration.select','roster_registration.command'].includes(method);
     const body=JSON.parse(init.body||'{}').body||{}, key=body.idempotency_key;
+    if(method==='ops_costs.request'){
+      const data=await ops(body);
+      return data?ok({interface_id:'ops-costs',interface_version:'1.0.0',...data}):deny();
+    }
     if(hr&&method==='account_recovery.save_stores'){
       if(body.user!=='demo-store_manager'||body.expected_revision!==(permissionEdits[body.user]?.revision||1)||!body.stores?.length||!body.stores.every(s=>ordinaryScopes().some(p=>p.store===s)))return deny();
       const revision=body.expected_revision+1;
