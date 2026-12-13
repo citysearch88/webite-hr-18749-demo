@@ -23,7 +23,7 @@ const {employees}=await ctx();
 assert(employees.length>=5);
 const day=i=>employees[i].source.records[0];
 const zero=await getDay(day(2).day_id);
-assert.deepEqual(zero.allowed_actions,['select_leave']);
+assert.deepEqual(zero.allowed_actions,['correct','select_leave']);
 const selected=await review(zero,'select_leave',{leave_id:zero.leave_types[0].id});
 assert(selected.adopted.facts.selected_leave.name);
 assert(selected.current_source.facts.punches.every(p=>!p.actual_at));

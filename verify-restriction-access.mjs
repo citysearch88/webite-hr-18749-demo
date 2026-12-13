@@ -14,14 +14,17 @@ try{
   const shot=async name=>{if(captures)await page.screenshot({path:join(captures,name+'.png'),animations:'disabled'})}
   await page.clock.install()
   await go('hr','settings-center')
-  await page.getByRole('button',{name:'敏感期限',exact:true}).click()
+  await page.getByRole('button',{name:width===390?'敏感資料查看規則':'敏感期限',exact:true}).click()
   const duration=page.getByLabel('批准後可查看時間')
   await duration.waitFor()
   await shot(width===1440?'C-D02':'C-M02')
   if(width===390){
    await page.getByRole('group',{name:'快捷期限'}).getByRole('button',{name:'1 分鐘',exact:true}).click()
    assert.equal(await page.getByRole('heading',{name:'敏感期限',exact:true}).count(),1)
-  }else await duration.selectOption('1')
+  }else{
+   await duration.click()
+   await page.locator('.picker-opt').filter({hasText:/^1 分鐘/}).click()
+  }
   await page.getByRole('button',{name:'保存',exact:true}).click()
   await page.getByText('期限設定已保存',{exact:true}).waitFor()
   await go('store_manager','blacklist')

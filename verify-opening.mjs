@@ -76,7 +76,15 @@ try {
     if(action==='approve')await shot(width===390?'S-M06':'S-D07')
     await row.click()
     const drawer=page.getByRole('dialog',{name:'核對帳戶開通'})
-    await drawer.getByLabel('業務角色組').selectOption('WEBITE-GROUP-HR')
+    if(width===390){
+     const role=drawer.getByRole('group',{name:'業務角色組'})
+     await role.getByRole('button',{name:'HR',exact:true}).click()
+     assert.equal(await role.getByRole('button',{name:'HR',exact:true}).getAttribute('aria-pressed'),'true')
+     if(action==='approve')await shot('G8-02')
+    }else{
+     await drawer.getByRole('button',{name:'業務角色組'}).click()
+     await page.locator('.picker-opt').filter({hasText:'人力資源'}).click()
+    }
     const stores=drawer.getByRole('button',{name:'授權門店',exact:true})
     await stores.click()
     await drawer.getByRole('checkbox',{name:/全選/}).check()
