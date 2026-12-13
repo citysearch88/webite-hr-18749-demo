@@ -58,7 +58,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         url.hash = 'screen/' + section;
         const label = name + ' ' + role + '/' + section;
         assert.equal((await page.goto(url.href)).status(), 200, label);
-        await page.locator(role==='super_admin'&&section==='home'?'.admin-workspace':'.app-shell[data-page="'+section+'"]').waitFor().catch(error=>{
+        await page.locator(role==='super_admin'&&section==='home'?'.management-home':'.app-shell[data-page="'+section+'"]').waitFor().catch(error=>{
           throw new Error(label+' did not open at '+page.url(),{cause:error});
         });
         if (section==='home' && ['hr','store_manager'].includes(role)) {
@@ -100,6 +100,8 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         const modes=page.getByRole('group',{name:'帳戶與角色',exact:true});
         const roles=page.getByRole('region',{name:'角色權限',exact:true});
         await roles.getByRole('button',{name:/組內成員/}).waitFor();
+        assert.equal(await roles.locator('.mp-panel').count(),9);
+        assert.equal(await roles.locator('input[role=switch]').count(),23);
         await modes.getByRole('button',{name:'用戶管理',exact:true}).click();
         const row=roles.locator('.admin-row:not(.admin-head)').filter({hasText:'示例店長'}).first();
         await row.getByRole('button',{name:/管理/}).click();

@@ -245,6 +245,9 @@ export function installDemo(role) {
     const details=storeSettings.stores.find(s=>s.id===target.id);
     if(details)Object.assign(target,{label:details.label,code:details.code,address:details.address,manager_name:details.manager_name,contact_phone:details.contact_phone});
   }
+  if(!storeSettings.positions.every(row=>row.scope_pairs)){
+    storeSettings.positions=structuredClone(samples['organization_masters.catalog'][''].positions);
+  }
   let storeDraft;
   const accountScope={company,store};
   const ordinaryScopes=()=>ctx.scope_pairs.filter(pair=>pair.can_read&&(admin||ctx.ui_grants.some(grant=>
@@ -869,14 +872,21 @@ export function installDemo(role) {
       persist();return ok({stores:body.stores,revision});
     }
     if(hr&&method==='organization_masters.preview'){
-      storeDraft=body;return ok({publishable:true,permission_delta:[],preview_ref:key});
+      const positions=body.changes.filter(c=>c.kind==='position').map(c=>({
+        id:c.id,kind:c.kind,before:storeSettings.positions.find(p=>p.id===c.id)??null,after:{...c,revision:c.expected_revision+1}
+      }));
+      storeDraft={...body,positions};
+      return ok({changes:positions,publishable:true,permission_delta:[],preview_ref:key});
     }
     if(hr&&method==='organization_masters.command'&&storeDraft&&body.preview_ref===storeDraft.idempotency_key){
       for(const c of storeDraft.changes){
-        if(c.action==='save_master')Object.assign(storeSettings.stores.find(r=>r.id===c.id),c,{revision:c.expected_revision+1});
+        if(c.kind==='position'){
+          const {after}=storeDraft.positions.find(p=>p.id===c.id);
+          storeSettings.positions=storeSettings.positions.filter(p=>p.id!==c.id).concat(after);
+        }else if(c.action==='save_master')Object.assign(storeSettings.stores.find(r=>r.id===c.id),c,{revision:c.expected_revision+1});
         if(c.action==='set_company_stores')storeSettings.company_stores.find(r=>r.company===c.id).stores=c.store_ids.map(store=>({store,active:true}));
       }
-      storeDraft=null;persist();return ok({replayed:false});
+      const changes=storeDraft.positions;storeDraft=null;persist();return ok({replayed:false,changes});
     }
     if(method==='account_auth.save_profile'){saved[role+'Name']=body.display_name;persist();return ok({display_name:body.display_name})}
     if(method==='account_auth.change_password')return ok({status:'login_required'});
