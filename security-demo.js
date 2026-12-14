@@ -58,7 +58,9 @@ export function securityDemo(role){
    return settings
   }
   if(method==='security_policy.emergency'&&admin){
-   if(action==='kit')return {reference:'DEMO-ONLY'}
+   if(action==='drill')return {...registry,drill_ok:registry.ready&&registry.saved&&!!keys.length&&account.remaining>2&&account.factor}
+   if(action==='kit'){registry.saved=false;return {reference:'DEMO-ONLY'}}
+   if(action==='saved')registry.saved=true
    if(action==='contacts'){registry.pending='示例申請';registry.revision++}
    return registry
   }

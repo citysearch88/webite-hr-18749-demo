@@ -1,4 +1,4 @@
-import {securityDemo} from './security-demo.js?v=dc6a765e1b37';
+import {securityDemo} from './security-demo.js?v=3fdddf5abfdc';
 import {installCosts} from './v1-ops.js?v=eba8686cd4dd';
 import {attendanceDemo} from './attendance-demo.js?v=a421c3037be5';
 import {originalColumns,otherColumns} from './roster-fields.js';
