@@ -214,7 +214,7 @@ for(const engine of [chromium,webkit]){
     await page.locator('main').getByRole('button',{name:/原驗證器已遺失/}).click()
     await check('D17')
     await click('沒有備用碼，登出並申請'+(role==='hr'?'人工協助':'公司復原'))
-    await page.getByRole('heading',{name:role==='hr'?'申請人工復原':'公司受控復原入口'}).first().waitFor()
+    await page.getByRole('heading',{name:role==='hr'?'申請 HR 人工復原協助':'公司受控復原入口'}).first().waitFor()
     assert.equal(await page.locator('.sec-work').count(),0)
    }
    assert.deepEqual(errors,[])
