@@ -1,3 +1,4 @@
+import {securityDemo} from './security-demo.js?v=0c225d410bea';
 import {installCosts} from './v1-ops.js?v=eba8686cd4dd';
 import {attendanceDemo} from './attendance-demo.js?v=a421c3037be5';
 import {originalColumns,otherColumns} from './roster-fields.js';
@@ -35,6 +36,7 @@ async function demoPayslipDocument(paymentId,period) {
 }
 
 export function installDemo(role) {
+  const security=securityDemo(role);
   const hr = role === 'hr', manager = role === 'store_manager';
   const company = 'SYNTHETIC-BE02-A', store = 'SYNTHETIC-BE02-STORE-1';
   const admin = role === 'super_admin', rosterEditor = hr || admin;
@@ -876,6 +878,8 @@ export function installDemo(role) {
     }
     const rosterWrite=['roster_registration.maintain','roster_registration.maintenance_pay','roster_registration.save_field','roster_registration.recognize_document','roster_registration.create_employee','roster_registration.preview','roster_registration.select','roster_registration.command'].includes(method);
     const body=JSON.parse(init.body||'{}').body||{}, key=body.idempotency_key;
+    const securityResult=security(method,body);
+    if(securityResult)return ok(securityResult);
     if(method==='ops_costs.request'){
       const data=await ops(body);
       return data?ok({interface_id:'ops-costs',interface_version:'1.0.0',...data}):deny();
