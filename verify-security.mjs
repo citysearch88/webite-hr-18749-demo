@@ -76,7 +76,7 @@ for(const engine of [chromium,webkit]){
      await page.locator('.sec-table>button').last().click()
      await page.locator('.sec-facts').getByText('未設定',{exact:true}).waitFor()
     }
-    await page.locator('.sec-drawer').getByText('申請編號 REC-DEMO00000002',{exact:true}).waitFor()
+    await page.locator('.sec-identifiers').getByText('REC-DEMO00000002',{exact:true}).waitFor()
     await check('desk')
     await page.getByText('開始獨立身份核實',{exact:true}).click()
     await page.getByPlaceholder('輸入紀錄，切勿填寫密碼').fill('示例當面核實')
@@ -95,6 +95,7 @@ for(const engine of [chromium,webkit]){
     await page.getByText('確認撤銷重設碼',{exact:true}).click()
     await page.getByText('批准並發放重設碼',{exact:true}).waitFor()
     await page.locator('main .sec-back').click()
+    if(width<768){await page.locator('.sec-table>button').first().waitFor();await page.locator('main .sec-back').click()}
    }else assert.equal(await page.getByText('帳戶復原管理').count(),0)
    if(role==='super_admin'){
     await entry('系統安全策略')
