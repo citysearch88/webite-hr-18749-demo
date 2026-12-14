@@ -17,7 +17,7 @@ for(const engine of [chromium,webkit]){
     await page.waitForTimeout(350)
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
     assert.doesNotMatch(await page.locator('.sec-work').innerText(),/Resend|SMTP|電郵驗證|短訊驗證/)
-    if(dir)await page.screenshot({path:dir+'/'+[engine.name(),role,width,label].join('-')+'.png'})
+    if(dir)await page.screenshot({mask:[page.locator('.sec-qr,.sec-secret,.sec-otp input,.sec-codes code')],maskColor:'#efece6',path:dir+'/'+[engine.name(),role,width,label].join('-')+'.png'})
    }
    console.log(engine.name(),role,width)
    const openSecurity=async()=>{
@@ -165,7 +165,28 @@ for(const engine of [chromium,webkit]){
    await openSecurity()
    await entry('一次性備用碼')
    await page.getByText('剩餘可用數量').waitFor()
-   if(role==='store_manager')await page.getByText('先設定驗證器').waitFor()
+   if(role==='store_manager'){
+    await click('先設定驗證器');await click('開始設定驗證器')
+    await click('模擬核實本人身份')
+    await page.locator('.sec-qr').waitFor()
+    assert.equal(await page.locator('.sec-otp').count(),0)
+    await check('D06')
+    await activity(/單部手機免掃碼/)
+    await page.locator('.sec-secret').waitFor()
+    assert.equal(await page.locator('.sec-qr,.sec-otp').count(),0)
+    await check('D07')
+    await click('已加入驗證器，下一步驗證')
+    await page.locator('.sec-otp input').first().fill('000000')
+    assert.equal(await page.locator('.sec-qr,.sec-secret').count(),0)
+    await check('D08')
+    await click('驗證並完成綁定')
+    await page.getByText('驗證器已成功綁定').waitFor()
+    await check('D09')
+    await click('顯示 8 個一次性備用碼')
+    assert.equal(await page.locator('.sec-codes code').count(),8)
+    await click('我已離線保存');await click('確認並結束顯示')
+    assert.equal(await page.locator('.sec-codes,.sec-qr,.sec-secret').count(),0)
+   }
    else{
     await check('D12')
     await click('重新生成 8 個備用碼')
