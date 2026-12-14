@@ -92,7 +92,11 @@ for(const engine of [chromium,webkit]){
     await page.getByText('模擬核實本人身份',{exact:true}).click()
     await page.locator('.sec-pin').waitFor()
     await page.getByText('立即撤銷',{exact:true}).click()
+    assert.equal(await page.locator('.sec-pin').count(),0)
     await page.getByText('確認撤銷重設碼',{exact:true}).click()
+    await page.getByText('操作已完成並記錄審計',{exact:true}).waitFor()
+    assert.equal(await page.getByRole('button',{name:'查看系統安全紀錄'}).count(),role==='super_admin'?1:0)
+    await page.getByRole('button',{name:'檢視申請紀錄'}).click()
     await page.getByText('批准並發放重設碼',{exact:true}).waitFor()
     await page.locator('main .sec-back').click()
     if(width<768){await page.locator('.sec-table>button').first().waitFor();await page.locator('main .sec-back').click()}
