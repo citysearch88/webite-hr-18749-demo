@@ -42,11 +42,12 @@ export function securityDemo(role){
    if(action==='open')return cases[0]
    const row=cases.find(i=>i.id===id)
    if(!row||row.revision!==b.revision)return
+   if(action==='protection')return {factor:!!row.verified,passkey:row===cases[0]}
    row.revision++
    if(action==='verify'){row.status='processing';row.verified=true}
    if(row.verified&&['logout_all','replace_factor'].includes(action))row.intervention={action,at:now()}
    if(action==='reject')row.status='rejected'
-   if(action==='revoke')delete row.expires
+   if(action==='revoke')row.expires=null
    if(['issue','reissue'].includes(action)&&row.verified){row.expires=now()+900;return {code:'示例 000000',expires_in:900}}
    return row
   }
