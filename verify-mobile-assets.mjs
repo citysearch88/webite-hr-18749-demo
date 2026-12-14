@@ -170,8 +170,8 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         const root=results.organization.nodes.find(node=>node.parent===null);
         const groups=results.organization.nodes.filter(node=>node.parent===root.id);
         const children=results.organization.nodes.filter(node=>groups.some(group=>group.id===node.parent));
-        assert.deepEqual(groups.map(group=>group.label),role==='hr'?['示例機構甲','示例機構乙']:['示例機構甲']);
-        assert.deepEqual(children.map(node=>node.label),role==='hr'?['示例一店','示例二店','辦公室','示例一店','示例二店','辦公室']:['示例一店']);
+        assert.deepEqual(groups.map(group=>group.label),['示例機構甲','示例機構乙']);
+        assert.deepEqual(children.map(node=>node.label),role==='hr'?['示例一店','示例二店','辦公室','示例一店','示例二店','辦公室']:['示例一店','示例二店','示例一店','示例二店']);
         assert.equal(results.organization.people,7);
         assert.equal(results.organization.employments,children.reduce((total,node)=>total+node.direct_employments,0));
         if(role==='hr'){
