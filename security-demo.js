@@ -6,7 +6,7 @@ export function securityDemo(role){
  const keys=[{name:'示例手機',id:'sample-key',source:'synced',created:now()-86400,last_used:now()-900}]
  let devices=[{id:'demo-a',name:'目前瀏覽器',current:true,last_used:now(),created:now()-3600},
   {id:'demo-b',name:'示例電腦',current:false,last_used:now()-1200,created:now()-1400}]
- const account={alias:'demo.'+role,tier:role,required:!manager,factor:!manager,remaining:manager?0:8,keys,notices,upgraded:true}
+ const account={alias:'demo.'+role,tier:role,required:!manager,factor:!manager,remaining:manager?0:8,keys,notices,upgraded:false}
  const cases=['林俊傑','陳家怡'].map((name,i)=>({name,id:'sample-'+i,receipt:'REC-DEMO0000000'+(i+1),revision:1,alias:'manager0'+(1+i),number:'MK00'+(1+i),pairs:[['示例機構甲','示例一店']],created:now()-60*(1+i),status:'pending',verified:false}))
  let settings={editable:admin,revision:1,policy:{manager_enrollment:true,manager_recovery:true,passkey_login:true,multiple_keys:true,device_banner:true,passkey_banner:true}}
  const registry={ready:true,saved:true,requests:0,revision:1,controllers:['示例負責人'],primary:{name:'示例負責人',title:'公司代表',channel:'當面核實'}}
@@ -14,7 +14,8 @@ export function securityDemo(role){
  return (method,b)=>{
   const {action,id}=b
   if(method==='account_protection.centre'){
-   if(action==='status')return {...account,device_count:devices.length,...settings.policy}
+   if(action==='acknowledge')account.upgraded=true
+   if(action==='status'||action==='upgrade_status')return {...account,device_count:devices.length,...settings.policy}
    if(action==='enroll')return {token:'demo',seed:'僅供展示',uri:'DEMONSTRATION ONLY'}
    if(action==='confirm'||action==='generate'){
     account.factor=true;account.remaining=8;event('backup_generated')

@@ -76,6 +76,25 @@ for(const engine of [chromium,webkit]){
    await page.locator('main .sec-primary').click()
    await page.getByText('已建立通行密鑰',{exact:true}).first().waitFor()
    await check('key')
+   const click=name=>page.locator('main').getByRole('button',{name,exact:true}).click()
+   await click('完成')
+   await page.locator('main .sec-back').click()
+   await click('繼續安全設定')
+   if(role==='store_manager')await click('完成安全設定')
+   else{
+    await click(role==='hr'?'核對HR安全設定':'核對最高管理員安全設定')
+    await click('完成必要設定')
+    await click('我已妥善保存，繼續')
+    if(role==='super_admin'){
+     await click('確認公司復原安排')
+     await click('確認復原安排')
+    }
+    await click('確認並完成升級')
+   }
+   await page.getByText('帳戶安全設定已完成',{exact:true}).waitFor()
+   await click('檢視帳戶與安全')
+   await page.locator('.sec-overview').waitFor()
+   assert.equal(await page.getByText('繼續安全設定',{exact:true}).count(),0)
    assert.deepEqual(errors,[])
    await page.close()
   }
