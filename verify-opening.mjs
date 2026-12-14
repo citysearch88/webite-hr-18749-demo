@@ -23,11 +23,14 @@ try {
   for(const action of ['approve','reject','issue']){
    const page=await browser.newPage({viewport:{width,height}})
    page.setDefaultTimeout(14000)
+   if(action==='issue')await page.clock.install()
    await page.goto(base+'?role=hr#screen/home/account-requests')
    const row=page.getByRole('button',{name:/AR-AAAAAAAA/})
    await row.getByText('花名冊已配對').waitFor()
    const shot=async name=>{if(captures){await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))));await page.screenshot({path:join(captures,name+'.png')})}}
    if(action==='issue'){
+    // 已登入超過五分鐘，仍可直接發放開通碼。
+    await page.clock.fastForward(10*60*1000)
     await page.getByRole('button',{name:'發放開通碼',exact:true}).click()
     const modal=page.getByRole('dialog')
     await modal.getByLabel('在職員工').fill('DEMO001')
