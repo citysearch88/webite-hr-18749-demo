@@ -43,11 +43,18 @@ export function installDemo(role) {
   const admin = role === 'super_admin', rosterEditor = hr || admin;
   const now = () => new Date().toISOString();
   const day = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Hong_Kong',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  const actor = 'demo-' + role, settings = structuredClone(samples['business_settings.settings_read']);
+  const dual = hr && new URLSearchParams(location.search).get('role')==='dual';
+  const actor = 'demo-' + (dual?'dual':role), settings = structuredClone(samples['business_settings.settings_read']);
   settings['section=export-templates'] = {record_revision:0,values:{payroll_templates:[]}};
   const ctx = structuredClone(samples['people.context']['']);
   ctx.actor = actor;
   ctx.attendance_store_index = hr;
+  if(dual){
+    ctx.management_tier='main_admin';
+    ctx.account_opening_review=true;
+    ctx.ui_grants.push(...ctx.ui_grants.filter(g=>g.role==='hr').map(g=>({...g,role:'super_admin',capabilities:['account.manage','grant.write','employment.read','employment.change']})));
+    Object.assign(ctx.settings_access,{permissions_read:true,permissions_manage:true,company_management:true,dingtalk_manage:true});
+  }
   if (!hr) {
     ctx.ui_grants = [{role,company,store,capabilities:manager ? ['people.initiate','employment.read','employee.payroll.home','attendance.confirm','attendance.submit','cost.summary'] : ['grant.write']}];
     ctx.scope_pairs = [{company,store,can_read:manager,can_publish:false}];
@@ -698,7 +705,7 @@ export function installDemo(role) {
           manager&&inScope(row)&&row.state==='active'?[row]:[];
         return {records:rows.filter(r=>!q.record_id||q.record_id===r.id).slice(Number(q.offset)||0,(Number(q.offset)||0)+(Number(q.limit)||100))};
       }
-      case 'management_operations.overview': return admin&&{stores:catalog.stores.filter(s=>s.active).length,recent:[
+      case 'management_operations.overview': return (admin||dual)&&{stores:catalog.stores.filter(s=>s.active).length,recent:[
         {at:day()+' 10:24',actor:'示例管理員',target:'示例店長',action:'調整權限'},
         {at:day()+' 09:35',actor:'示例管理員',target:'示例人力資源',action:'核准開通'}
       ],active_accounts:2+Number(opening.state==='opened'),pending_openings:Number(opening.state==='pending'),management_reviews:0};

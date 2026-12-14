@@ -81,12 +81,12 @@
     const placeBanner = () => mobile.matches ? app.after(banner) : app.before(banner);
     placeBanner();
     mobile.addEventListener('change', placeBanner);
-    for (const id of ['super_admin','hr','store_manager']) {
-      const {label}=profiles[id];
+    for (const id of ['super_admin','dual','hr','store_manager']) {
+      const label=id==='dual'?'主管理員＋HR':profiles[id].label;
       const link = document.createElement('a');
       link.href = `?role=${id}#screen/home`;
       link.textContent = label;
-      if (id === role) link.setAttribute('aria-current', 'page');
+      if (id === (requested==='dual'?'dual':role)) link.setAttribute('aria-current', 'page');
       nav.append(link);
     }
   });
