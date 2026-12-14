@@ -79,6 +79,8 @@ export function installDemo(role) {
     return r.state;
   }
   const receipts = new Map();
+  const dailyAdmin={user:'demo-store_manager',display_name:'示例店長',employee_no:'DEMO002',person:'demo-person-store'};
+  const demoAppointment=()=>saved.dailyAdmin||{revision:0,status:'revoked'};
   function persist() {sessionStorage.setItem('webite.demo.v1.settings',JSON.stringify(saved))}
   const ok = message => Response.json({message});
   const deny = (code='RESOURCE_UNAVAILABLE') => Response.json({_server_messages:JSON.stringify([JSON.stringify({message:code})])},{status:403});
@@ -696,8 +698,10 @@ export function installDemo(role) {
         return {user:actor,tier:'super_admin',revision:1,idle_seconds:1800,settings_revision:1,
           accounts:[
             {...managerAccount,user:actor,login_alias:'demo.admin',kind:'dedicated',tier:'super_admin',display_name:'示例最高管理員'},
-            {...managerAccount,user:'demo-main-admin',login_alias:'demo.main',kind:'ordinary',tier:'main_admin',display_name:'示例主管理員'}
-          ],candidates:[],successor_candidates:[],handovers:[]};
+            {...managerAccount,user:'demo-main-admin',login_alias:'@daily/example',kind:'ordinary',tier:'main_admin',display_name:'示例主管理員'},
+            ...(demoAppointment().revision?[{...managerAccount,...dailyAdmin,...demoAppointment(),daily_user:dailyAdmin.user,
+              login_alias:'@daily/demo',kind:'ordinary',tier:'main_admin'}]:[])
+          ],candidates:demoAppointment().status==='active'?[]:[dailyAdmin],successor_candidates:[],handovers:[]};
       }
       case 'account_opening.entry': return q.company ? (q.company===company&&{company,label:'示例公司'}) : {companies:[{company,label:'示例公司'}]};
       case 'account_opening.cases':
@@ -902,6 +906,32 @@ export function installDemo(role) {
     }
     if(method==='account_auth.save_profile'){saved[role+'Name']=body.display_name;persist();return ok({display_name:body.display_name})}
     if(method==='account_auth.change_password')return ok({status:'login_required'});
+    if(admin&&method==='account_security.preview'){
+      const current=demoAppointment();
+      if(body.user!==dailyAdmin.user||body.expected_revision!==current.revision||
+         body.action!==(current.status==='active'?'revoke_main':'appoint_main'))return deny();
+      const preview_ref='SECURITY-PREVIEW-'+crypto.randomUUID().replaceAll('-','');
+      const preview={preview_ref,change:body,details:{creates_new_user:false}};
+      const record={lookup_state:'preview_ready',preview,result:null};
+      receipts.set(preview_ref,record);receipts.set(key,record);return ok(preview);
+    }
+    if(admin&&['management_operations.lookup','management_operations.reconcile'].includes(method)){
+      const record=receipts.get(body.original?.idempotency_key);
+      if(!record)return ok({lookup_state:'unknown',preview:null,result:null});
+      if(method==='management_operations.reconcile'&&!record.result){
+        record.result={closed_without_apply:true,replayed:false,environment:'synthetic_only'};
+        record.lookup_state='not_applied';
+      }
+      return ok(record);
+    }
+    if(admin&&method==='account_security.command'){
+      const record=receipts.get(body.preview_ref),change=record?.preview?.change;
+      if(!change||body.proof?.proof_id!=='demo'||record.lookup_state!=='preview_ready'||
+         change.expected_revision!==demoAppointment().revision)return deny();
+      saved.dailyAdmin={status:change.action==='appoint_main'?'active':'revoked',revision:change.expected_revision+1};
+      record.result={...saved.dailyAdmin,user:dailyAdmin.user,notification_status:'simulated_pending_delivery',replayed:false};
+      record.lookup_state='published';persist();return ok(record.result);
+    }
     if(admin&&method==='permissions.preview'&&['save_stores','save_group'].includes(body.action)){
       const group=permissionGroups.find(g=>g.id===body.group_id);
       if(!group||!openingGroups.some(g=>g.id===group.id))return deny();
