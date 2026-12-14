@@ -91,7 +91,7 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
   function read(method,q){
     if(!reviewer&&!manager)return;
     if(method.startsWith('attendance.signature_'))return signatures.read(method,q);
-    if(method==='attendance.workspace'&&(sameScope(q)||reviewer&&inScope(q))){
+    if(method==='attendance.workspace'&&(sameScope(q)||(manager||reviewer)&&inScope(q))){
       const records=days(q.period).filter(day=>day.scope.company===q.company&&day.scope.store===q.store).map(view);
       return {...q,as_of:today,read_version:records.map(d=>d.revision).join('-')||'empty',employees:staff.flatMap(p=>{
         const entries=records.filter(d=>d.scope.employment_id===p.employment_id);

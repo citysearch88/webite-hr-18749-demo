@@ -27,8 +27,16 @@ export function installCosts(ctx,hr,manager,today){
         !hr&&['hr-hq','hr-store-compare','settings','finance'].includes(path))return null;
     sample??=(await import('./ops-sample.js?v=01c3fc0')).default;
     const {items,days,parts,policy,sheets}=sample;
+    const employers=q.company_ids||[q.company_id];
+    if(!employers.every(c=>stores.every(s=>grants.some(g=>g.company===c&&g.store===s))))return null;
     const key=q.company_id+'|'+q.store_id;
     const all=days.map(([offset,i])=>({...items[i],work_date:add(today,-offset)})).filter(r=>stores.includes(r.store_id));
+    // Assign each example employment to one employer. Never duplicate the day's cost.
+    if(manager&&path==='ops-line-override'){
+      const owners=unique(grants.filter(g=>g.store===q.store_id),'company');
+      const refs=unique(all,'employee_ref');
+      for(let i=all.length-1;i>=0;i--)if(owners[refs.indexOf(all[i].employee_ref)%owners.length]!==q.company_id)all.splice(i,1);
+    }
     const mode=q.granularity||q.mode||q.range||'day';
     function summary(rows){
       const minutes=total(rows,'normal_minutes')+total(rows,'overtime_minutes');

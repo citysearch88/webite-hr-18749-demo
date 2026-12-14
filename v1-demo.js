@@ -1,5 +1,5 @@
-import {installCosts} from './v1-ops.js?v=35d8cfa1572f';
-import {attendanceDemo} from './attendance-demo.js?v=d98824feeb18';
+import {installCosts} from './v1-ops.js?v=eba8686cd4dd';
+import {attendanceDemo} from './attendance-demo.js?v=a421c3037be5';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
 
@@ -222,13 +222,20 @@ export function installDemo(role) {
   const permissionSample=samples['permissions.catalog'][''];
   const permissionGroups=[
     {id:openingGroups[0].id,label:'店長',active:true,revision:1,native_sync_state:'settled',
-      duties:['store_manager'],capabilities:['people.initiate','employee.payroll.home','progress.read','attendance.confirm','cost.summary','employment.read']},
+      duties:['store_manager'],capabilities:['people.initiate','employee.payroll.home','progress.read','attendance.confirm','attendance.submit','cost.summary','employment.read']},
     {...permissionSample.groups[0],id:openingGroups[1].id,label:'人力資源（HR）',duties:['hr']},
     {id:'WEBITE-GROUP-DEMO-ADMIN',label:'超級管理員',active:true,revision:1,native_sync_state:'settled',
       duties:['super_admin'],capabilities:['grant.write']}
   ];
   const permissionEdits=saved.permissionEdits??={};
   for(const g of permissionGroups)Object.assign(g,permissionEdits[g.id]);
+  if(manager&&!permissionEdits[actor]?.stores){
+    const grant=ctx.ui_grants[0];
+    ctx.scope_pairs=catalog.company_stores.filter(p=>p.active&&[store,'SYNTHETIC-BE02-STORE-2'].includes(p.store))
+      .map(({company,store})=>({company,store,can_read:true,can_publish:false}));
+    ctx.ui_grants=ctx.scope_pairs.map(({company,store})=>({...grant,company,store,capabilities:[...grant.capabilities]}));
+    ctx.cost_scope_pairs=ctx.scope_pairs.map(({company,store})=>({company,store}));
+  }
   if(manager&&permissionEdits[actor]?.stores){
     const grant=ctx.ui_grants[0];
     const stores=permissionEdits[actor].stores.filter(id=>catalog.company_stores.some(p=>p.active&&p.company===company&&p.store===id));

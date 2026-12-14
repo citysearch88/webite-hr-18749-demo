@@ -13,10 +13,10 @@ if (!native) {
 try {
   if (!role) throw new Error('Demo role unavailable');
   if (native) {
-    const {installDemo} = await import('./v1-demo.js?v=4b39837c48c9');
+    const {installDemo} = await import('./v1-demo.js?v=f146f2b4f826');
     installDemo(role);
   }
-  await import(asset + (native ? 'main-D37ogqki.js' : 'main-UawrqvfJ.js'));
+  await import(asset + (native ? 'main-D3Pdb0Lz.js' : 'main-UawrqvfJ.js'));
 } catch (error) {
   const status = document.querySelector('#app [role="status"]');
   if (status) {
