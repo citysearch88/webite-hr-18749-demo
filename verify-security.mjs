@@ -67,6 +67,11 @@ for(const engine of [chromium,webkit]){
     await page.locator('.sec-drawer').getByRole('switch').first().waitFor()
     assert.equal(await page.locator('.sec-rule').count(),6)
     assert.equal(await page.locator('.sec-rule input:disabled').count(),3)
+    const label=page.locator('label.sec-rule>span').first()
+    assert.deepEqual(await label.evaluate(el=>{
+     const style=getComputedStyle(el)
+     return [style.fontSize,style.fontWeight,style.marginLeft,style.color]
+    }),['14px','600','0px','rgb(32, 26, 27)'])
     await check('policy-key')
     await page.locator('.sec-drawer').getByRole('switch').first().click()
     await page.getByRole('button',{name:/檢視 1 項修改/}).click()
@@ -80,6 +85,7 @@ for(const engine of [chromium,webkit]){
     await page.getByRole('button',{name:'安全策略修改紀錄'}).click()
     await page.locator('.sec-audit-list button').first().click()
     await page.getByText('開啟 → 關閉').waitFor()
+    assert.doesNotMatch(await page.locator('.sec-rule-list dd').nth(2).innerText(),/T|Z/)
     for(let i=0;i<3;i++)await page.locator('main .sec-back').click()
     await entry('公司緊急復原')
     await page.getByRole('button',{name:/開始無害演練/}).click()
