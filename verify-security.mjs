@@ -20,10 +20,13 @@ for(const engine of [chromium,webkit]){
     if(dir)await page.screenshot({path:dir+'/'+[engine.name(),role,width,label].join('-')+'.png'})
    }
    console.log(engine.name(),role,width)
-   await page.goto(process.env.DEMO_URL+'?role='+role+'#screen/home')
-   if(width<768)await page.getByRole('button',{name:'個人',exact:true}).first().click()
-   await page.getByRole('button',{name:/帳[戶號]與安全/}).first().click()
-   await page.waitForSelector('.sec-hero')
+   const openSecurity=async()=>{
+    await page.goto(process.env.DEMO_URL+'?role='+role+'#screen/home')
+    if(width<768)await page.getByRole('button',{name:'個人',exact:true}).first().click()
+    await page.getByRole('button',{name:/帳[戶號]與安全/}).first().click()
+    await page.waitForSelector('.sec-hero')
+   }
+   await openSecurity()
    await check('centre')
    const entry=name=>page.locator('main .sec-group').getByText(name,{exact:true}).click()
    if(role!=='store_manager'){
@@ -122,6 +125,29 @@ for(const engine of [chromium,webkit]){
    await click('檢視帳戶與安全')
    await page.locator('.sec-overview').waitFor()
    assert.equal(await page.getByText('繼續安全設定',{exact:true}).count(),0)
+   // Use a fresh demo session, outside the previous ten-minute verification window.
+   await page.goto('about:blank')
+   await openSecurity()
+   await entry('一次性備用碼')
+   await page.getByText('剩餘可用數量').waitFor()
+   if(role==='store_manager')await page.getByText('先設定驗證器').waitFor()
+   else{
+    await check('D12')
+    await click('重新生成 8 個備用碼')
+    await check('D13')
+    await click('核實身份並重新生成')
+    await click('模擬核實本人身份')
+    await page.getByRole('heading',{name:/新備用碼已生效/}).waitFor()
+    await check('D14')
+    assert.equal(await page.locator('.sec-codes').count(),0)
+    await click('檢視一次性新碼')
+    assert.equal(await page.locator('.sec-codes code').count(),8)
+    await click('我已離線保存')
+    await page.getByRole('heading',{name:'保存備用碼確認'}).waitFor()
+    await click('確認並結束顯示')
+    await page.getByText('剩餘可用數量').waitFor()
+    assert.doesNotMatch(await page.locator('.sec-work').innerText(),/DEMO-ONLY-|檢視一次性新碼/)
+   }
    assert.deepEqual(errors,[])
    await page.close()
   }

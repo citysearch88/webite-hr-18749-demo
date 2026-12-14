@@ -6,7 +6,7 @@ export function securityDemo(role,storeCount){
  const keys=[{name:'示例手機',id:'sample-key',source:'synced',created:now()-86400,last_used:now()-900}]
  let devices=[{id:'demo-a',name:'目前瀏覽器',current:true,last_used:now(),created:now()-3600},
   {id:'demo-b',name:'示例電腦',current:false,last_used:now()-1200,created:now()-1400}]
- const account={alias:'demo.'+role,tier:role,required:!manager,factor:!manager,remaining:manager?0:8,keys,notices,upgraded:false}
+ const account={alias:'demo.'+role,tier:role,required:!manager,factor:!manager,remaining:manager?0:8,backup_generated_at:manager?null:now()-86400,keys,notices,upgraded:false}
  const cases=['林俊傑','陳家怡'].map((name,i)=>({name,id:'sample-'+i,receipt:'REC-DEMO0000000'+(i+1),revision:1,alias:'manager0'+(1+i),number:'MK00'+(1+i),pairs:[['示例機構甲','示例一店']],created:now()-60*(1+i),status:'pending',verified:false}))
  const policyHistory=[]
  let settings={editable:admin,revision:1,policy:{manager_enrollment:true,manager_recovery:true,passkey_login:true,multiple_keys:true,device_banner:true,passkey_banner:true}}
@@ -19,8 +19,8 @@ export function securityDemo(role,storeCount){
    if(action==='status'||action==='upgrade_status')return structuredClone({...account,device_count:devices.length,...settings.policy})
    if(action==='enroll')return {token:'demo',seed:'僅供展示',uri:'DEMONSTRATION ONLY'}
    if(action==='confirm'||action==='generate'){
-    account.factor=true;account.remaining=8;event('backup_generated')
-    return {backup_codes:Array.from({length:8},(_,i)=>'DEMO-ONLY-0'+(1+i))}
+    account.factor=true;account.remaining=8;account.backup_generated_at=now();event('backup_generated')
+    return {backup_generated_at:account.backup_generated_at,backup_codes:Array.from({length:8},(_,i)=>'DEMO-ONLY-0'+(1+i))}
    }
    if(action==='disable'&&manager){account.factor=false;account.remaining=0}
    return {status:'verified'}
