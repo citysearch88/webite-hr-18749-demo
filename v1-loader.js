@@ -3,7 +3,7 @@ const native = ['hr','store_manager','super_admin'].includes(role);
 const asset = './assets/webite_hr/workspace/assets/';
 const style = document.createElement('link');
 style.rel = 'stylesheet';
-style.href = asset + (native ? 'main-C7VHs3-U.css' : 'main-BIeBHygT.css');
+style.href = asset + (native ? 'main-BiLOf6Co.css' : 'main-BIeBHygT.css');
 document.head.append(style);
 if (!native) {
   const controls = style.cloneNode();
@@ -13,10 +13,10 @@ if (!native) {
 try {
   if (!role) throw new Error('Demo role unavailable');
   if (native) {
-    const {installDemo} = await import('./v1-demo.js?v=697648b2a72f');
+    const {installDemo} = await import('./v1-demo.js?v=55211b28ee88');
     installDemo(role);
   }
-  await import(asset + (native ? 'main-COa95XJj.js' : 'main-UawrqvfJ.js'));
+  await import(asset + (native ? 'main-C-9ew0S3.js' : 'main-UawrqvfJ.js'));
 } catch (error) {
   const status = document.querySelector('#app [role="status"]');
   if (status) {

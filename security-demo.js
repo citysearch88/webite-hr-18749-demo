@@ -1,5 +1,5 @@
 // Volatile examples only. No authentication, external traffic or persistent user input.
-export function securityDemo(role){
+export function securityDemo(role,storeCount){
  const manager=role==='store_manager',admin=role==='super_admin'
  const now=()=>Math.floor(Date.now()/1000)
  const notices=[{action:'device_login',at:now()-900,platform:'示例手機'}]
@@ -39,6 +39,10 @@ export function securityDemo(role){
    return {devices}
   }
   if(method==='account_assistance.desk'&&!manager){
+   if(action==='overview')return {
+    stores:storeCount(),passkeys:Number(cases.length>0),pending:cases.filter(c=>c.status==='pending').length,
+    resets:cases.filter(c=>c.status==='processing'&&c.expires>now()).length
+   }
    if(action==='list')return {items:cases}
    if(action==='open')return cases[0]
    const row=cases.find(i=>i.id===id)

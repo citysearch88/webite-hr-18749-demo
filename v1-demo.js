@@ -1,4 +1,4 @@
-import {securityDemo} from './security-demo.js?v=3fdddf5abfdc';
+import {securityDemo} from './security-demo.js?v=bcb7dfdac3d2';
 import {installCosts} from './v1-ops.js?v=eba8686cd4dd';
 import {attendanceDemo} from './attendance-demo.js?v=a421c3037be5';
 import {originalColumns,otherColumns} from './roster-fields.js';
@@ -36,7 +36,8 @@ async function demoPayslipDocument(paymentId,period) {
 }
 
 export function installDemo(role) {
-  const security=securityDemo(role);
+  const security=securityDemo(role,()=>new Set((admin?catalog.company_stores.filter(p=>p.active):
+    ctx.ui_grants.filter(g=>g.role==='hr'&&g.capabilities.includes('account.manage'))).map(p=>p.store)).size);
   const hr = role === 'hr', manager = role === 'store_manager';
   const company = 'SYNTHETIC-BE02-A', store = 'SYNTHETIC-BE02-STORE-1';
   const admin = role === 'super_admin', rosterEditor = hr || admin;
