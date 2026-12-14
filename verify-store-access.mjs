@@ -11,9 +11,9 @@ for(const [engine,width] of [[chromium,1440],[webkit,390]]){
   p.on('console',event=>{if(event.type()==='error')errors.push(event.text())})
   const button=name=>p.getByRole('button',{name}).first()
   await p.goto(base+'?role=super_admin#screen/profile')
-  await button('帳戶與角色').click()
+  await button(/帳戶.*角色/).click()
   await button('用戶管理').click()
-  const row=p.locator('.admin-row').filter({hasText:'示例店長'})
+  const row=p.locator(width===390?'.member-item':'.admin-row').filter({hasText:'示例店長'})
   await row.getByRole('button',{name:/管理/}).click()
   await p.locator('.admin-store-list input:not(:checked)').first().check()
   await p.locator('textarea:visible').fill('測試多店管理')
@@ -28,8 +28,8 @@ for(const [engine,width] of [[chromium,1440],[webkit,390]]){
    await p.locator('dialog[open]').waitFor({state:'hidden'})
   }
   await publish('stores')
-  await row.getByText(/示例一店、示例二店/).waitFor()
-  await button('權限組管理').click()
+  await row.getByText(/示例一店/).first().waitFor();await row.getByText(/示例二店/).first().waitFor()
+  await button('權限組').click()
   if(width===390){
    const feature=p.locator('.mp-panel input:enabled').first()
    const section=feature.locator('xpath=ancestor::section[1]').locator('button').first()

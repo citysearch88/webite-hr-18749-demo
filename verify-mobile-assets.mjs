@@ -112,7 +112,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         assert.equal(await roles.locator('.mp-panel').count(),9);
         assert.equal(await roles.locator('input[role=switch]').count(),23);
         await modes.getByRole('button',{name:'用戶管理',exact:true}).click();
-        const row=roles.locator('.admin-row:not(.admin-head)').filter({hasText:'示例店長'}).first();
+        const row=roles.locator('.member-item').filter({hasText:'示例店長'}).first();
         await row.getByRole('button',{name:/管理/}).click();
         const drawer=roles.getByRole('dialog',{name:'管理用戶',exact:true});
         await drawer.getByLabel('變更原因').waitFor();
