@@ -16,7 +16,7 @@ try {
     const {installDemo} = await import('./v1-demo.js?v=0ce2031b9f9b');
     installDemo(role);
   }
-  await import(asset + (native ? 'main-D-YWsj-k.js' : 'main-UawrqvfJ.js'));
+  await import(asset + (native ? 'main-lsxdVpvU.js' : 'main-UawrqvfJ.js'));
 } catch (error) {
   const status = document.querySelector('#app [role="status"]');
   if (status) {
