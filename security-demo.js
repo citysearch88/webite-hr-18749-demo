@@ -8,6 +8,7 @@ export function securityDemo(role,storeCount){
   {id:'demo-b',name:'示例電腦',current:false,last_used:now()-1200,created:now()-1400}]
  const account={alias:'demo.'+role,tier:role,required:!manager,factor:!manager,remaining:manager?0:8,keys,notices,upgraded:false}
  const cases=['林俊傑','陳家怡'].map((name,i)=>({name,id:'sample-'+i,receipt:'REC-DEMO0000000'+(i+1),revision:1,alias:'manager0'+(1+i),number:'MK00'+(1+i),pairs:[['示例機構甲','示例一店']],created:now()-60*(1+i),status:'pending',verified:false}))
+ const policyHistory=[]
  let settings={editable:admin,revision:1,policy:{manager_enrollment:true,manager_recovery:true,passkey_login:true,multiple_keys:true,device_banner:true,passkey_banner:true}}
  const registry={ready:true,saved:true,requests:0,revision:1,controllers:['示例負責人'],primary:{name:'示例負責人',title:'公司代表',channel:'當面核實'}}
  const event=action=>notices.unshift({at:now(),action})
@@ -58,7 +59,12 @@ export function securityDemo(role,storeCount){
   }
   if(method==='security_policy.settings'&&admin){
    if(action==='log')return {records:notices.map((item,i)=>({name:'DEMO-'+i,actor:account.alias,action:item.action,creation:new Date(item.at*1000).toISOString()}))}
-   if(action==='save'){settings={...settings,revision:settings.revision+1,policy:b.policy};event('policy_changed')}
+   if(action==='policy_log')return {records:structuredClone(policyHistory)}
+   if(action==='save'){
+    const changes=Object.keys(settings.policy).filter(k=>settings.policy[k]!==b.policy[k]).map(option=>({option,before:settings.policy[option],after:b.policy[option]}))
+    policyHistory.unshift({name:'DEMO-'+settings.revision,actor:account.alias,creation:new Date().toISOString(),action:'account_policy_changed',platform:'示例裝置',changes})
+    settings={...settings,revision:settings.revision+1,policy:b.policy};event('policy_changed')
+   }
    return settings
   }
   if(method==='security_policy.emergency'&&admin){
