@@ -15,7 +15,7 @@ export function securityDemo(role,storeCount){
   const {action,id}=b
   if(method==='account_protection.centre'){
    if(action==='acknowledge')account.upgraded=true
-   if(action==='status'||action==='upgrade_status')return {...account,device_count:devices.length,...settings.policy}
+   if(action==='status'||action==='upgrade_status')return structuredClone({...account,device_count:devices.length,...settings.policy})
    if(action==='enroll')return {token:'demo',seed:'僅供展示',uri:'DEMONSTRATION ONLY'}
    if(action==='confirm'||action==='generate'){
     account.factor=true;account.remaining=8;event('backup_generated')
