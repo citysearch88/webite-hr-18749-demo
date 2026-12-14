@@ -887,6 +887,14 @@ export function installDemo(role) {
         if(c.kind==='position'){
           const {after}=storeDraft.positions.find(p=>p.id===c.id);
           storeSettings.positions=storeSettings.positions.filter(p=>p.id!==c.id).concat(after);
+        }else if(c.action==='update_store_profile'){
+          const patch={label:c.label,manager_name:c.manager_name,contact_phone:c.contact_phone,address:c.address,revision:c.expected_revision+1};
+          Object.assign(storeSettings.stores.find(r=>r.id===c.id),patch);
+          Object.assign(catalog.stores.find(r=>r.id===c.id),patch);
+          for(const entry of storeSettings.company_stores){
+            entry.stores=entry.stores.filter(r=>r.store!==c.id);
+            if(c.company_ids.includes(entry.company))entry.stores.push({store:c.id,active:true});
+          }
         }else if(c.action==='save_master')Object.assign(storeSettings.stores.find(r=>r.id===c.id),c,{revision:c.expected_revision+1});
         if(c.action==='set_company_stores')storeSettings.company_stores.find(r=>r.company===c.id).stores=c.store_ids.map(store=>({store,active:true}));
       }
