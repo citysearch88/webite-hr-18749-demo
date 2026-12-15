@@ -238,7 +238,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         await page.getByRole('region',{name:'釘釘糧單交付清單'}).getByText('示例員工',{exact:true}).waitFor();
         await page.getByRole('button',{name:'已選 1 店',exact:true}).click();
         await chooseMonth(page.getByRole('button',{name:'付款原月份',exact:true}),'2020-01');
-        await page.getByText('本期沒有可交付糧單。',{exact:true}).waitFor();
+        await page.getByText('本期沒有可交付糧單',{exact:true}).waitFor();
       }
       assert.equal(await page.getByText('操作未完成',{exact:true}).count(),0);
     }

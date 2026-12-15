@@ -1,13 +1,15 @@
-import {rosterExport} from './roster-export.js';
+import {rosterExport} from './roster-export.js?v=59ff94d67ed3';
 import {attendanceSignatureDemo} from './attendance-signatures-demo.js?v=998e7671807f';
 
 export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,saved,leaveTypes,persist,ok,deny}) {
   const manager=role==='store_manager', reviewer=role==='hr';
+  staff=staff.map((p,i)=>({...p,meal_line:['特色檔','公共區域','後廚'][i%3]}));
+  const office=q=>reviewer&&q.store.endsWith('-OFFICE')&&q.company===company;
   const month=today.slice(0,7);
   const state=saved.attendanceDemo??={months:{},history:{},reviews:{},receipts:{}};
   const receipts=state.receipts[actor]??={};
   const sameScope=q=>q.company===company&&q.store===store;
-  const completedPair=reviewer?scopePairs.find(pair=>pair.company===company&&pair.store!==store):undefined;
+  const completedPair=reviewer?scopePairs.find(pair=>pair.company===company&&pair.store!==store&&!office(pair)):undefined;
   const inScope=q=>scopePairs.some(pair=>pair.company===q.company&&pair.store===q.store);
   const member=id=>staff.find(p=>p.employment_id===id);
   const stamp=()=>new Date().toISOString();
@@ -68,7 +70,11 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
   }
   const findDay=id=>typeof id==='string'&&days(id.slice(9,16)).find(d=>d.day_id===id);
   function actions(d){
-    if(reviewer)return ['pending','resubmitted'].includes(d.review_state)?(d.source_changed?['return']:['pass','return']):[];
+    if(reviewer){
+      const list=['pending','resubmitted'].includes(d.review_state)?(d.source_changed?['return']:['pass','return']):[];
+      if(d.adopted&&sameScope(d.scope)&&!d.source_changed&&['passed','pending','resubmitted'].includes(d.review_state))list.push('hr_adjust');
+      return list;
+    }
     if(!manager||d.review_state==='passed'||d.adopted?.confirmation_kind==='automatic_normal'||['pending','resubmitted'].includes(d.review_state))return [];
     const count=d.current_source.facts.punches.filter(p=>p.actual_at).length;
     if(d.adopted&&d.review_state!=='returned')return ['submit_days'];
@@ -77,6 +83,7 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
   }
   function view(d){
     const allowed_actions=actions(d),result={...d,facts:d.adopted?.facts??d.current_source.facts,allowed_actions,can_select_leave:allowed_actions.includes('select_leave')};
+    result.can_hr_adjust=allowed_actions.includes('hr_adjust');
     if(result.can_select_leave){
       const facts=d.current_source.facts, date=d.scope.work_day;
       const interval=(start,end)=>({start:date+'T'+start+':00+08:00',end:date+'T'+end+':00+08:00'});
@@ -92,6 +99,14 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
     if(!reviewer&&!manager)return;
     if(method.startsWith('attendance.signature_'))return signatures.read(method,q);
     if(method==='attendance.workspace'&&(sameScope(q)||(manager||reviewer)&&inScope(q))){
+      if(office(q)){
+        const date=q.period===month?today:q.period+'-15';
+        return {...q,office:true,office_editable:true,as_of:today,read_version:'office-'+Object.keys(receipts).length,employees:staff.slice(0,3).map((p,i)=>{
+          const history=state.office?.[p.employment_id+date]??[];
+          return {...p,store:q.store,position:['行政助理','會計','採購'][i],meal_line:null,
+            source:{records:[],missing:[],office_days:{[date]:{status:'出勤',minutes:480,version:history.at(-1)?.idempotency_key??null,adjustment_history:history}}}};
+        })};
+      }
       const records=days(q.period).filter(day=>day.scope.company===q.company&&day.scope.store===q.store).map(view);
       return {...q,as_of:today,read_version:records.map(d=>d.revision).join('-')||'empty',employees:staff.flatMap(p=>{
         const entries=records.filter(d=>d.scope.employment_id===p.employment_id);
@@ -106,6 +121,7 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
     if(method==='attendance.review_store_index'&&reviewer){
       const records=days(q.period);
       return {period:q.period,stores:scopePairs.map(pair=>{
+        if(office(pair))return {...pair,people:3,pending:0,anomalies:0,blockers:0,state:'completed'};
         const scoped=records.filter(d=>d.scope.company===pair.company&&d.scope.store===pair.store);
         const states=scoped.map(d=>d.review_state);
         const pending=new Set(scoped.filter(d=>['pending','resubmitted'].includes(d.review_state)).map(d=>d.scope.employment_id));
@@ -145,10 +161,21 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
     const version=JSON.stringify(rows.map(r=>[r.employee_ref,r.status,r.available_hours]));
     return {company,store,period,version,requires_manager:false,choices:[],allocations:[],review_rows:rows,review_version:version};
   }
+  function event(a,reason,standard,key){
+    if(!(a?.quantity>0)||!reason?.trim()||!['increase','decrease'].includes(a.direction)||!['hour','day'].includes(a.unit)||!['day','month'].includes(a.scope)||!['ordinary','overtime','unpaid'].includes(a.category))return;
+    return {...a,reason,actor,at:stamp(),idempotency_key:key,signed_hours:String(a.quantity*(a.direction==='increase'?1:-1)*(a.unit==='day'?standard:1))};
+  }
   function review(d,action,choice,reason){
     if(!actions(d).includes(action)||!reason?.trim()||choice.expected_revision!==d.revision||(choice.adoption_version??null)!==(d.adopted?.version??null))return;
     const next=structuredClone(d),raw=d.current_source.facts,before=d.adopted?.facts??raw;
     const facts=structuredClone(before),at=stamp();
+    if(action==='hr_adjust'){
+      const delta=event(choice.adjustment,reason,9,choice.idempotency_key);
+      if(!delta)return;
+      (next.adjustment_history??=[]).push(delta);
+      next.revision++;
+      return next;
+    }
     if(action==='select_leave'){
       const selected=leaveTypes().find(item=>item.active&&item.id===choice.leave_id);
       if(!selected)return;
@@ -184,6 +211,14 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
     const key=b.idempotency_key||('apply:'+b.preview_ref);
     if(receipts[key])return ok(receipts[key]);
     const commit=result=>{receipts[key]=result;persist();return ok(result)};
+    if(method==='attendance.office_adjustment'){
+      if(!inScope(b)||!office(b)||!member(b.employment_id)||!b.idempotency_key)return deny();
+      const delta=event(b.adjustment,b.reason,8,key);
+      if(!delta)return deny();
+      const history=((state.office??={})[b.employment_id+b.work_day]??=[]);
+      if((history.at(-1)?.idempotency_key??null)!==b.expected_version)return deny('REVISION_CONFLICT');
+      history.push(delta);return commit({version:key});
+    }
     if(method==='attendance.period_preview'){
       if(!manager||!sameScope(b.period)||b.mode!=='monthly'||!b.reason?.trim())return deny();
       const period=b.period.start_on.slice(0,7);
@@ -202,7 +237,7 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
     if(method==='attendance.review_preview'){
       if(!Array.isArray(b.days)||!b.days.length||!b.idempotency_key||new Set(b.days.map(x=>x.day_id)).size!==b.days.length)return deny();
       const proposed=[];
-      for(const c of b.days){const d=findDay(c.day_id),next=d&&review(d,b.action,c,c.reason||b.reason);if(!next)return deny();proposed.push(next)}
+      for(const c of b.days){const d=findDay(c.day_id),next=d&&review(d,b.action,{...c,idempotency_key:b.idempotency_key},c.reason||b.reason);if(!next)return deny();proposed.push(next)}
       const receipt_id=crypto.randomUUID(),result={receipt_id,request:b,days:proposed.map(d=>({day_id:d.day_id,before:findDay(d.day_id).adopted,after:d.adopted}))};
       previews.set(receipt_id,{method,proposed});return ok(result);
     }
@@ -246,24 +281,38 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
       entries.forEach(e=>(state.history[e.employment]??=[]).unshift(e));return commit({entries});
     }
     if(method==='attendance.export_preview'){
-      if(!sameScope(b)||b.audience!==(manager?'manager':'hr')||(!manager&&!reviewer)||!['xlsx','csv'].includes(b.format)||!Array.isArray(b.export_types)||!b.export_types.length)return deny();
+      if(!inScope(b)||b.audience!==(manager?'manager':'hr')||(!manager&&!reviewer)||!['xlsx','csv'].includes(b.format)||!Array.isArray(b.export_types)||!b.export_types.length)return deny();
       const receipt_id=crypto.randomUUID();previews.set(receipt_id,{method,params:b});return ok({receipt_id});
     }
     if(method==='attendance.export_command'){
       const pr=previews.get(b.preview_ref);if(pr?.method!=='attendance.export_preview')return deny();
-      const q=pr.params,rows=[],headers=['項目','工號','姓名','日期','實際上班','實際下班','採用上班','採用下班','假別','工時','變更前','變更後','原因','操作人','修改時間'];
-      for(const d of days(q.start_on.slice(0,7))){
-        const p=member(d.scope.employment_id),date=d.scope.work_day;
-        if(date<q.start_on||date>q.end_on||!((p.employee_no+' '+p.display_name).includes(q.search||''))||q.state!=='all'&&q.state!==(d.review_state==='passed'?'passed':d.review_state==='returned'?'returned':'pending'))continue;
-        const times=f=>['OnDuty','OffDuty'].map(k=>f?.punches.find(x=>x.check_type===k)?.actual_at?.slice(11,16)||'缺卡');
-        const line=[p.employee_no,p.display_name,date,...times(d.current_source.facts),...times(d.adopted?.facts),d.adopted?.facts.selected_leave?.name||'',(Number(d.adopted?.facts.actual_minutes||0)/60)+'h'];
-        if(q.export_types.includes('summary'))rows.push(['當月總表',...line]);
-        if(q.export_types.includes('people')&&d.current_source.facts.issues.length)rows.push(['異常',...line]);
-        if(q.export_types.includes('changes'))for(const c of d.time_changes)rows.push(['修改紀錄',...line,c.before_leave??times({punches:c.before}).join(' / '),c.after_leave??times({punches:c.after}).join(' / '),c.reason,c.actor,c.at]);
+      const q=pr.params,period=q.start_on.slice(0,7),filename='示例考勤-'+period+'.'+q.format;
+      const identity=['員工姓名','工號','公司','門店','餐線','日期'],clock=['讀取上班','讀取下班','採用上班','採用下班'];
+      const reports={
+        summary:{title:'員工當月考勤總表',headers:[...identity,...clock,'假別','HR 調整','入薪科目','核定工時'],rows:[]},
+        changes:{title:'異常修改紀錄',headers:[...identity,'修改類型',...clock,'HR 增減','入薪科目','原因','操作人','修改時間'],rows:[]},
+        people:{title:'異常人員紀錄',headers:[...identity,'異常類型','覆核狀態','本月異常項','軟件改時','釘釘改卡','讀取打卡','採用打卡'],rows:[]}
+      };
+      const category={ordinary:'普通出勤',overtime:'核定加班',unpaid:'無薪缺勤'};
+      const times=f=>['OnDuty','OffDuty'].map(k=>f?.punches?.find(x=>x.check_type===k)?.actual_at?.slice(11,16)||'缺卡');
+      for(const p of read('attendance.workspace',{company:q.company,store:q.store,period}).employees){
+        const records=office(q)?Object.entries(p.source.office_days).map(([work_day,b])=>({...b,scope:{work_day}})):p.source.records;
+        for(const d of records){
+          const date=d.scope.work_day;
+          if(date<q.start_on||date>q.end_on||!(p.employee_no+' '+p.display_name).includes(q.search||''))continue;
+          const id=[p.display_name,p.employee_no,q.company,q.store,p.meal_line||'',date],history=d.adjustment_history??[];
+          const raw=d.current_source?.facts,f=d.adopted?.facts??raw,clocks=office(q)?['基線','基線','8.0h','1 天']:[...times(raw),...times(f)];
+          const diff=history.reduce((total,c)=>total+Number(c.signed_hours),0);
+          reports.summary.rows.push([...id,...clocks,f?.selected_leave?.name||'',diff,history.map(c=>category[c.category]).join('、'),Number(d.minutes??f?.actual_minutes??0)/60+diff]);
+          if(raw?.issues.length||history.length||d.time_changes?.length)reports.people.rows.push([...id,raw?.issues.length?'打卡異常':'調整',d.review_state==='passed'?'已覆核':'待核',raw?.issues.length||0,d.time_changes?.length||0,0,clocks.slice(0,2).join(' / '),clocks.slice(2).join(' / ')]);
+          for(const c of d.time_changes??[])reports.changes.rows.push([...id,'改時',...times({punches:c.before}),...times({punches:c.after}),'','',c.reason,c.actor,c.at]);
+          for(const c of history)reports.changes.rows.push([...id,'HR 調整',...clocks,c.signed_hours+'h',category[c.category],c.reason,c.actor,c.at]);
+        }
       }
-      const filename='示例考勤-'+q.start_on.slice(0,7)+'.'+q.format;
-      if(q.format==='xlsx'){const file=await rosterExport(headers,rows,'考勤');return ok({filename,mime:file.mime,file_base64:file.data})}
-      const csv=[headers,...rows].map(row=>row.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n');
+      const selected=Object.keys(reports).filter(k=>q.export_types.includes(k)).map(k=>reports[k]);
+      if(!selected.length)return deny();
+      if(q.format==='xlsx'){const file=await rosterExport(selected[0].headers,selected[0].rows,selected[0].title,selected);return ok({filename,mime:file.mime,file_base64:file.data})}
+      const csv=selected.flatMap(s=>[[s.title],s.headers,...s.rows]).map(row=>row.map(v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');
       return ok({filename,mime:'text/csv;charset=utf-8',file_base64:btoa(Array.from(new TextEncoder().encode('\ufeff'+csv),b=>String.fromCharCode(b)).join(''))});
     }
     return deny();

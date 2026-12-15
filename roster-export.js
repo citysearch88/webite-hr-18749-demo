@@ -6,13 +6,30 @@ function letters(index){
  return name;
 }
 const xml=value=>String(value??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-export async function rosterExport(headers,rows,title='花名冊'){
+function sheet(headers,rows,title){
  const last=letters(headers.length-1),end=rows.length+2;
  const sheetRows=[[title],headers,...rows].map((row,i)=>'<row r="'+(i+1)+'">'+row.map((value,j)=>
   '<c r="'+letters(j)+(i+1)+'" t="inlineStr"'+(i===1?' s="1"':'')+'><is><t xml:space="preserve">'+xml(value)+'</t></is></c>').join('')+'</row>').join('');
  const pane=headers.length>6?'xSplit="6" ySplit="2" topLeftCell="G3" activePane="bottomRight"':'ySplit="2" topLeftCell="A3" activePane="bottomLeft"';
  const worksheet='<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:'+last+end+'"/><sheetViews><sheetView workbookViewId="0"><pane '+pane+' state="frozen"/></sheetView></sheetViews><cols><col min="1" max="'+headers.length+'" width="18" customWidth="1"/></cols><sheetData>'+sheetRows+'</sheetData><autoFilter ref="A2:'+last+end+'"/></worksheet>';
- const bytes=new Uint8Array(zipText({...template,'xl/worksheets/sheet1.xml':worksheet}));
+ return worksheet;
+}
+export async function rosterExport(headers,rows,title='花名冊',reports){
+ const files={...template,'xl/worksheets/sheet1.xml':sheet(headers,rows,title)};
+ if(reports){
+   let entries='';
+   reports.forEach(({title,headers,rows},i)=>{
+     const n=i+1,id=i?'rId'+(i+3):'rId1',path='xl/worksheets/sheet'+n+'.xml';
+     files[path]=sheet(headers,rows,title);
+     entries+='<sheet name="'+xml(title)+'" sheetId="'+n+'" r:id="'+id+'"/>';
+     if(!i)return;
+     const rels='xl/_rels/workbook.xml.rels',types='[Content_Types].xml';
+     files[rels]=files[rels].replace('</Relationships>','<Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/'+path+'" Id="'+id+'"/></Relationships>');
+     files[types]=files[types].replace('</Types>','<Override PartName="/'+path+'" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+   });
+   files['xl/workbook.xml']=files['xl/workbook.xml'].replace(/<sheets>.*?<\/sheets>/,'<sheets>'+entries+'</sheets>');
+ }
+ const bytes=new Uint8Array(zipText(files));
  const digest=await crypto.subtle.digest('SHA-256',bytes);
  return {name:'花名冊總表.xlsx',mime:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',data:btoa(Array.from(bytes,b=>String.fromCharCode(b)).join('')),
   hash:Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join(''),count:rows.length};

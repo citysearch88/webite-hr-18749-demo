@@ -1,10 +1,10 @@
 import {securityDemo} from './security-demo.js?v=d99b728a17d0';
 import {installCosts} from './v1-ops.js?v=959842b191fc';
-import {attendanceDemo} from './attendance-demo.js?v=a421c3037be5';
+import {attendanceDemo} from './attendance-demo.js?v=e8543a04a5c9';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
 
-import {rosterExport} from './roster-export.js';
+import {rosterExport} from './roster-export.js?v=59ff94d67ed3';
 import {readWorkbook} from './roster-workbook.js';
 
 async function demoPayslipDocument(paymentId,period) {
@@ -119,7 +119,7 @@ export function installDemo(role) {
     catalog.stores.push({id:office,label:'辦公室',kind:'office',active:true,revision:1});
     catalog.company_stores.push({company:employer.id,store:office,active:true,revision:1});
     ctx.scope_pairs.push({company:employer.id,store:office,can_read:true,can_publish:false});
-    ctx.ui_grants.push({...grant,store:office,capabilities:['employment.change','employment.read',...(hr?['cost.summary']:[])]});
+    ctx.ui_grants.push({...grant,store:office,capabilities:['employment.change','employment.read',...(hr?['cost.summary','absence.review']:[])]});
   }
   function cell(index,employee,profile){
     const facts={0:employee.state==='ended'?'離職':employee.state==='active'?'在職':'待入職',4:employee.employee_no,5:employee.display_name,
@@ -343,7 +343,7 @@ export function installDemo(role) {
   }
   const otherStore=demoScopes.find(pair=>pair.company===company&&pair.store!==store).store;
   const guest={...employee,employment_id:'DEMO-ATT-GUEST',person_id:'DEMO-ATT-PERSON',employee_no:'DEMO-ATR',display_name:'示例支援同事',store:otherStore};
-  const attendance=attendanceDemo({company,store,scopePairs:ctx.scope_pairs.filter(pair=>catalog.stores.some(s=>s.id===pair.store&&s.kind!=='office')),staff:[employee,...examples.map(row=>row.person),guest].filter(p=>p.state==='active'),
+  const attendance=attendanceDemo({company,store,scopePairs:ctx.scope_pairs.filter(pair=>catalog.stores.some(s=>s.id===pair.store&&(s.kind!=='office'||hr&&pair.company===company))),staff:[employee,...examples.map(row=>row.person),guest].filter(p=>p.state==='active'),
     today:workDay,role,actor,saved,persist,ok,deny,leaveTypes:()=>(saved['leave:'+company]||samples['attendance.leave_type_list']['company='+company]).items});
   const payroll = {company,store,period:sampleMonth,employment_id:employee.employment_id,employee_no:employee.employee_no,
     display_name:employee.display_name,payroll_id:'DEMO-PAYROLL-01',kind:'monthly',revision:1,stage:'approved',
@@ -579,7 +579,7 @@ export function installDemo(role) {
       case 'sensitive_access.query': return {requests:sensitiveRequests.filter(r=>accessible(r)&&(!q.request_id||r.id===q.request_id)).map(r=>({...r,store:staffById(r.selection.target_id)?.person.store??store,state:accessState(r)})),next_after:null};
       case 'roster_control.requests': return {requests:exportRequests.filter(r=>accessible(r)&&(!q.request_id||q.request_id===r.request_id)).map(r=>({...r,state:exportState(r)})),next_after:null};
       case 'attendance.workspace':
-        if(inScope(q)&&(q.company!==company||q.store!==store))return {...q,as_of:workDay,read_version:'empty',employees:[]};
+        if(inScope(q)&&!hr&&(q.company!==company||q.store!==store))return {...q,as_of:workDay,read_version:'empty',employees:[]};
       case 'attendance.signature_info': case 'attendance.signature_preview': case 'attendance.signature_download': case 'attendance.signature_generated':
       case 'attendance.review_store_index': case 'attendance.query': case 'attendance.lookup': case 'leave_ledger.query':
         return attendance.read(method,q);
@@ -1004,7 +1004,7 @@ export function installDemo(role) {
       const result={resource_id:id,revision,hidden};
       receipts.set('visibility:'+key,result);persist();return ok(result);
     }
-    if(['attendance.signature_upload','attendance.period_preview','attendance.period_command','attendance.review_preview','attendance.review_command','attendance.export_preview','attendance.export_command',
+    if(['attendance.office_adjustment','attendance.signature_upload','attendance.period_preview','attendance.period_command','attendance.review_preview','attendance.review_command','attendance.export_preview','attendance.export_command',
       'leave_ledger.command','leave_ledger.settlement_preview','leave_ledger.settlement_command'].includes(method))return attendance.write(method,body);
     const accessMethod=['sensitive_access.catalog','sensitive_access.view'].includes(method)||method==='sensitive_access.command'&&
       (body.action==='request'||rosterEditor&&['review','save_settings'].includes(body.action));
