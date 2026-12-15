@@ -476,7 +476,7 @@ export function installDemo(role) {
           });
         for(const r of records){
           r.unit_kind=catalog.stores.find(s=>s.id===r.store)?.kind||'store';
-          r.ops_area=r.unit_kind==='office'?'office':/廚/.test(r.position)?'back_kitchen':'public_area';
+          r.ops_area=r.unit_kind==='office'?'office':/廚|^AI機器操作員$/.test(r.position?.trim())?'back_kitchen':'public_area';
         }
         return {as_of:day(),records,page:{...emptyPage,count:records.length},read_version:String(saved.profileRevision||1),
           ...(q.include_export_version==='true'&&rosterEditor?{export_version:exportVersion()}:{})};
