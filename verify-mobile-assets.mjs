@@ -172,7 +172,8 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         const children=results.organization.nodes.filter(node=>groups.some(group=>group.id===node.parent));
         assert.deepEqual(groups.map(group=>group.label),['示例機構甲','示例機構乙']);
         assert.deepEqual(children.map(node=>node.label),role==='hr'?['示例一店','示例二店','辦公室','示例一店','示例二店','辦公室']:['示例一店','示例二店','示例一店','示例二店']);
-        assert.equal(results.organization.people,7);
+        assert.equal(results.organization.people,role==='hr'?7:6);
+        assert.equal(children.filter(node=>node.label==='辦公室').reduce((sum,node)=>sum+node.direct_people,0),role==='hr'?1:0);
         assert.equal(results.organization.employments,children.reduce((total,node)=>total+node.direct_employments,0));
         if(role==='hr'){
           const orgUrl=new URL(base);

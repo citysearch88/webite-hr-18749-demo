@@ -13,7 +13,7 @@ if (!native) {
 try {
   if (!role) throw new Error('Demo role unavailable');
   if (native) {
-    const {installDemo} = await import('./v1-demo.js?v=4ed3de39ac5f');
+    const {installDemo} = await import('./v1-demo.js?v=3bbb4e7c3451');
     installDemo(role);
   }
   await import(asset + (native ? 'main-hV1RjdZ8.js' : 'main-hV1RjdZ8.js'));

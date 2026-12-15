@@ -158,7 +158,7 @@ export function installDemo(role) {
       effective_on:person.start_date,termination_date:person.termination_date},pay:{},bank:{},contact:{},mpf:{},dingtalk:{},other:{}},
       documents:['contract','identity','bank','address'],contract:'DEMO-CONTRACT-'+serial,syntheticIdentity:'DEMO-ID-'+serial};
   });
-  if(hr&&catalog.stores.some(s=>s.id===company+'-OFFICE')&&!saved.officeInitialized){
+  if(!saved.officeInitialized){
     const {person,profile}=examples[4];
     person.store=company+'-OFFICE';person.position='行政助理';
     Object.assign(profile.employment,{store:person.store,position:person.position});
