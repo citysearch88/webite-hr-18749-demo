@@ -1,5 +1,5 @@
 import {securityDemo} from './security-demo.js?v=d99b728a17d0';
-import {installCosts} from './v1-ops.js?v=eba8686cd4dd';
+import {installCosts} from './v1-ops.js?v=cc055aa1ff1c';
 import {attendanceDemo} from './attendance-demo.js?v=a421c3037be5';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
@@ -119,7 +119,7 @@ export function installDemo(role) {
     catalog.stores.push({id:office,label:'辦公室',kind:'office',active:true,revision:1});
     catalog.company_stores.push({company:employer.id,store:office,active:true,revision:1});
     ctx.scope_pairs.push({company:employer.id,store:office,can_read:true,can_publish:false});
-    ctx.ui_grants.push({...grant,store:office,capabilities:['employment.change','employment.read']});
+    ctx.ui_grants.push({...grant,store:office,capabilities:['employment.change','employment.read',...(hr?['cost.summary']:[])]});
   }
   function cell(index,employee,profile){
     const facts={0:employee.state==='ended'?'離職':employee.state==='active'?'在職':'待入職',4:employee.employee_no,5:employee.display_name,
@@ -158,6 +158,12 @@ export function installDemo(role) {
       effective_on:person.start_date,termination_date:person.termination_date},pay:{},bank:{},contact:{},mpf:{},dingtalk:{},other:{}},
       documents:['contract','identity','bank','address'],contract:'DEMO-CONTRACT-'+serial,syntheticIdentity:'DEMO-ID-'+serial};
   });
+  if(hr&&catalog.stores.some(s=>s.id===company+'-OFFICE')&&!saved.officeInitialized){
+    const {person,profile}=examples[4];
+    person.store=company+'-OFFICE';person.position='行政助理';
+    Object.assign(profile.employment,{store:person.store,position:person.position});
+    saved.officeInitialized=true;
+  }
   for(const row of [...examples,...registrations])applyEmployment(row.person,row.profile);
   const rosterVisibility=saved.rosterVisibility??={};
   const visibilityFor=id=>rosterVisibility[id]??{hidden:false,visibility_revision:0};
@@ -468,6 +474,10 @@ export function installDemo(role) {
             const {pay_basis,salary,allowance,effective_on}=profile.pay;
             return {...person,effective_pay:{state:'effective',effective_on,terms:{pay_basis,salary,allowance,currency:'HKD'}}};
           });
+        for(const r of records){
+          r.unit_kind=catalog.stores.find(s=>s.id===r.store)?.kind||'store';
+          r.ops_area=r.unit_kind==='office'?'office':/廚/.test(r.position)?'back_kitchen':'public_area';
+        }
         return {as_of:day(),records,page:{...emptyPage,count:records.length},read_version:String(saved.profileRevision||1),
           ...(q.include_export_version==='true'&&rosterEditor?{export_version:exportVersion()}:{})};
       }
