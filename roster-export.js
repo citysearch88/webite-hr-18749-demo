@@ -54,7 +54,7 @@ function utf8(s) {
   }
   const parts=[],directory=[];let offset=0;
   for(const [path,content] of Object.entries(entries)){
-    const name=utf8(path),data=utf8(content);
+    const name=utf8(path),data=content instanceof Uint8Array?content:utf8(content);
     const crc=(data.reduce((n,b)=>(n>>>8)^crcTable[(n^b)&255],0xffffffff)^0xffffffff)>>>0;
     const shared=[[2,20],[2,0],[2,0],[2,0],[2,33],[4,crc],[4,data.length],[4,data.length],[2,name.length],[2,0]];
     const local=header([[4,0x04034b50],...shared]);

@@ -1,7 +1,11 @@
-import {rosterExport} from './roster-export.js?v=59ff94d67ed3';
-import {attendanceSignatureDemo} from './attendance-signatures-demo.js?v=998e7671807f';
+import {rosterExport} from './roster-export.js?v=1c54f2809436';
+import {attendanceSignatureDemo} from './attendance-signatures-demo.js?v=c68df6bcccb2';
 
-export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,saved,leaveTypes,persist,ok,deny}) {
+export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,saved,leaveTypes:configured,persist,ok,deny}) {
+  const leaveTypes=()=>{
+    const types=configured();
+    return [...types,...['事假','病假','年假','調休','輪休日','曠工'].filter(name=>!types.some(t=>t.name===name)).map(name=>({id:'demo-'+name,name,active:true}))];
+  };
   const manager=role==='store_manager', reviewer=role==='hr';
   staff=staff.map((p,i)=>({...p,meal_line:['特色檔','公共區域','後廚'][i%3]}));
   const office=q=>reviewer&&q.store.endsWith('-OFFICE')&&q.company===company;
@@ -92,7 +96,7 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
       const order=name=>formal.includes(name)?formal.indexOf(name):formal.length;
       result.leave_types=leaveTypes().filter(x=>x.active).sort((a,b)=>order(a.name)-order(b.name)).map(({id,name})=>({id,name}));
     }
-    if(!reviewer)delete result.time_changes;
+    if(!reviewer)delete result.adjustment_history;
     return result;
   }
   function read(method,q){
@@ -108,7 +112,8 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
         })};
       }
       const records=days(q.period).filter(day=>day.scope.company===q.company&&day.scope.store===q.store).map(view);
-      return {...q,as_of:today,read_version:records.map(d=>d.revision).join('-')||'empty',employees:staff.flatMap(p=>{
+      const signed_employees=staff.map(p=>p.employment_id).filter(employment_id=>records.some(d=>d.scope.employment_id===employment_id)&&signatures.status({...q,employment_id})?.document);
+      return {...q,as_of:today,signed_employees,read_version:records.map(d=>d.revision).join('-')||'empty',employees:staff.flatMap(p=>{
         const entries=records.filter(d=>d.scope.employment_id===p.employment_id);
         if(!entries.length)return [];
         const can_print_month=entries.some(day=>day.home_store===q.store)||p.store_id===q.store||p.assignment?.home_store_id===q.store;
