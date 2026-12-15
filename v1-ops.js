@@ -37,6 +37,21 @@ export function installCosts(ctx,hr,manager,today){
         store_id:q.company_id+'-OFFICE',stall_id:'行政部',is_production:false,employee_ref:'SYNTHETIC-EMP-006',
         employee_name:'示例同事 006',position_name:'行政助理',employee_no:'DEMO006'});
     }
+    const home=all.find(r=>r.area_code==='public_area');
+    if(home)for(let m=today.slice(0,7),i=0;i<13;i++,m=add(m+'-01',-1).slice(0,7)){
+      const dates=Array.from({length:daysIn(m)},(_,n)=>m+'-'+two(n+1)).filter(d=>new Date(d).getUTCDay());
+      dates.forEach((work_date,j)=>{
+        if(work_date>today)return;
+        const share=v=>Math.floor(v/dates.length)+Number(j<v%dates.length);
+        const cents=share(2520000),mpf=share(120000);
+        all.push({store_id:home.store_id,stall_id:'樓面與管理',area_code:'public_area',
+          employee_ref:'SYNTHETIC-EXEMPT',employee_name:'示例店長',is_production:false,employee_no:'DEMO-M',position_name:'店長',
+          work_date,employment_kind:'full_time',slots:[],calculation:{monthly_cents:2520000,workdays:dates.length,mpf_rate:'0.05'},
+          exempt_workday:true,normal_minutes:0,overtime_minutes:0,base_cost_cents:cents-mpf,employer_mpf_cents:mpf,
+          allowance_cost_cents:0,holiday_work_cost_cents:0,overtime_cost_cents:0,paid_leave_cost_cents:0,
+          attendance_total_cents:cents,full_total_cents:cents,loaded_hourly_rate_cents:null});
+      });
+    }
     // Assign each example employment to one employer. Never duplicate the day's cost.
     if(manager&&path==='ops-line-override'){
       const owners=unique(grants.filter(g=>g.store===q.store_id),'company');
@@ -47,9 +62,10 @@ export function installCosts(ctx,hr,manager,today){
     function summary(rows){
       const minutes=total(rows,'normal_minutes')+total(rows,'overtime_minutes');
       const sums=Object.fromEntries([...parts,'attendance_total_cents','full_total_cents'].map(k=>[k,total(rows,k)]));
-      return {...sums,minutes,available:!!rows.length,people:unique(rows,'employee_ref').length,
+      const exempt_cents=total(rows.filter(r=>r.exempt_workday),'full_total_cents');
+      return {...sums,exempt_cents,minutes,available:!!rows.length,people:unique(rows,'employee_ref').length,
         office_cents:total(rows.filter(r=>r.area_code==='office'),'full_total_cents'),
-        production:total(rows.filter(r=>r.is_production),'full_total_cents'),average:minutes?round(sums.full_total_cents*60,minutes):null};
+        production:total(rows.filter(r=>r.is_production),'full_total_cents'),average:minutes?round((sums.full_total_cents-exempt_cents)*60,minutes):null};
     }
     function hours(rows){
       return Array.from({length:24},(_,hour_index)=>{
@@ -76,16 +92,6 @@ export function installCosts(ctx,hr,manager,today){
     const rows=all.filter(r=>r.work_date>=(q.start_date||start(day,mode))&&r.work_date<=day);
     if(path==='overview'||path==='compare'){
       const current=overview(all,day,mode),baseline=overview(all,previous(day,mode,q.baseline_key),mode);
-      if(path==='overview'&&stores.length===1&&all.some(r=>r.area_code==='public_area')){
-        const monthly=2520000;
-        let cents=0,count=0;
-        for(let d=current.start_date;d<=day&&d<today;d=add(d,1)){
-          const n=daysIn(d.slice(0,7));
-          cents+=Math.floor(monthly/n)+Number(+d.slice(-2)<=monthly%n);
-          count++;
-        }
-        if(count)current.public_estimate=[{name:'示例店長',days:count,cents}];
-      }
       for(const line of current.lines){
         const b=baseline.lines.find(r=>r.area_code===line.area_code);
         line.prior=b?.full_total_cents;line.prior_minutes=b?.minutes;
@@ -176,9 +182,9 @@ function download(rows,q,sheets,parts,hours){
     const group=rows.filter(r=>r.work_date===day&&r.store_id===store);
     if(!group.length)continue;
     const sum=total(group,'full_total_cents');
-    data[0].push([day,store,'已核實',total(group,'normal_minutes'),total(group,'attendance_total_cents'),total(group,'paid_leave_cost_cents'),sum]);
+    data[0].push([day,store,group.some(r=>r.exempt_workday)?'已核實（含免打卡）':'已核實',total(group,'normal_minutes'),total(group,'attendance_total_cents'),total(group,'paid_leave_cost_cents'),sum]);
     for(const r of group){
-      data[1].push([day,store,r.area_code,r.stall_id,r.area_code==='office'?'':r.is_production,r.normal_minutes,r.full_total_cents,r.full_total_cents+'/'+sum,r.full_total_cents*60+'/'+r.normal_minutes]);
+      data[1].push([day,store,r.area_code,r.stall_id,r.area_code==='office'?'':r.is_production,r.normal_minutes,r.full_total_cents,r.full_total_cents+'/'+sum,r.normal_minutes?r.full_total_cents*60+'/'+r.normal_minutes:'']);
       data[2].push([day,store,r.position_name,r.employee_no,r.employment_kind,r.loaded_hourly_rate_cents,...parts.map(k=>r[k])]);
     }
     for(const h of hours(group))if(h.people)data[3].push([day,store,h.hour_index,h.people,h.minutes_num+'/'+(60*h.minutes_den),h.cents]);
