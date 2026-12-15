@@ -1,5 +1,5 @@
 import {securityDemo} from './security-demo.js?v=d99b728a17d0';
-import {installCosts} from './v1-ops.js?v=cc055aa1ff1c';
+import {installCosts} from './v1-ops.js?v=f3d2b2f87fc5';
 import {attendanceDemo} from './attendance-demo.js?v=a421c3037be5';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
