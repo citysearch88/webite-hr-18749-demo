@@ -7,11 +7,11 @@ function letters(index){
 }
 const xml=value=>String(value??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 function sheet(headers,rows,title){
- const last=letters(headers.length-1),end=rows.length+2;
- const sheetRows=[[title],headers,...rows].map((row,i)=>'<row r="'+(i+1)+'">'+row.map((value,j)=>
-  '<c r="'+letters(j)+(i+1)+'" t="inlineStr"'+(i===1?' s="1"':'')+'><is><t xml:space="preserve">'+xml(value)+'</t></is></c>').join('')+'</row>').join('');
- const pane=headers.length>6?'xSplit="6" ySplit="2" topLeftCell="G3" activePane="bottomRight"':'ySplit="2" topLeftCell="A3" activePane="bottomLeft"';
- const worksheet='<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:'+last+end+'"/><sheetViews><sheetView workbookViewId="0"><pane '+pane+' state="frozen"/></sheetView></sheetViews><cols><col min="1" max="'+headers.length+'" width="18" customWidth="1"/></cols><sheetData>'+sheetRows+'</sheetData><autoFilter ref="A2:'+last+end+'"/></worksheet>';
+ const last=letters(headers.length-1),header=title?2:1,end=rows.length+header;
+ const sheetRows=(title?[[title],headers,...rows]:[headers,...rows]).map((row,i)=>'<row r="'+(i+1)+'">'+row.map((value,j)=>
+  '<c r="'+letters(j)+(i+1)+'" t="inlineStr"'+(i+1===header?' s="1"':'')+'><is><t xml:space="preserve">'+xml(value)+'</t></is></c>').join('')+'</row>').join('');
+ const pane=!title?'ySplit="1" topLeftCell="A2" activePane="bottomLeft"':headers.length>6?'xSplit="6" ySplit="2" topLeftCell="G3" activePane="bottomRight"':'ySplit="2" topLeftCell="A3" activePane="bottomLeft"';
+ const worksheet='<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:'+last+end+'"/><sheetViews><sheetView workbookViewId="0"><pane '+pane+' state="frozen"/></sheetView></sheetViews><cols><col min="1" max="'+headers.length+'" width="18" customWidth="1"/></cols><sheetData>'+sheetRows+'</sheetData><autoFilter ref="A'+header+':'+last+end+'"/></worksheet>';
  return worksheet;
 }
 export async function rosterExport(headers,rows,title='花名冊',reports){

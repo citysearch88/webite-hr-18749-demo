@@ -4,7 +4,7 @@ import {attendanceDemo} from './attendance-demo.js?v=3c3722ebc2b3';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
 
-import {rosterExport} from './roster-export.js?v=59ff94d67ed3';
+import {rosterExport} from './roster-export.js?v=c90027b4fdfe';
 import {readWorkbook} from './roster-workbook.js';
 
 async function demoPayslipDocument(paymentId,period) {
@@ -397,7 +397,7 @@ export function installDemo(role) {
     if(action==='cost_basis')return ok({base:2600000,allowance:50000,mpf:132500});
     if(action==='template'){
       const data=rows.map(row=>[company,sampleMonth,id,row.employee_number,row.employee_name,store,row.position,row.coefficient,row.note]);
-      return ok({file_base64:(await rosterExport(headings,data,'每月績效')).data});
+      return ok({file_base64:(await rosterExport(headings,data,null)).data});
     }
     if(!match)return deny('PERFORMANCE_SCOPE_MISMATCH');
     const payload=body.file_base64||JSON.stringify(body.rows);
