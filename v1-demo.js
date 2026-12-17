@@ -345,6 +345,108 @@ export function installDemo(role) {
   const guest={...employee,employment_id:'DEMO-ATT-GUEST',person_id:'DEMO-ATT-PERSON',employee_no:'DEMO-ATR',display_name:'示例支援同事',store:otherStore};
   const attendance=attendanceDemo({company,store,scopePairs:ctx.scope_pairs.filter(pair=>catalog.stores.some(s=>s.id===pair.store&&(s.kind!=='office'||hr&&pair.company===company))),staff:[employee,...examples.map(row=>row.person),guest].filter(p=>p.state==='active'),
     today:workDay,role,actor,saved,persist,ok,deny,leaveTypes:()=>(saved['leave:'+company]||samples['attendance.leave_type_list']['company='+company]).items});
+  const policy={share_bps:2000,minimum:80,maximum:120,step:1};
+  const headings=['僱主','月份','任職識別','工號','姓名','門店','職位','績效係數','備註'];
+  const performanceId='DEMO-MONTHLY';
+  let preview;
+  function monthlyReview(){
+    const state=saved.monthlyReview||{revision:1,coefficient:'1.00',note:''};
+    const performance=saved['policy:'+company+':'+sampleMonth]?.value||policy;
+    const standard=Math.round(2600000*performance.share_bps/10000);
+    const actual=Math.round(standard*Math.round(Number(state.coefficient)*100)/100);
+    const fixed=2600000-standard;
+    const amount=cents=>(cents/100).toFixed(2);
+    return {...state,employment_id:performanceId,employee_number:'DEMO-P',employee_name:'示例經理',store,position:'經理',
+      assignment:'',editable:true,performance,agreed:'26000.00',allowance:'500.00',retro_salary:saved.included?'1000.00':null,
+      gross:amount(fixed+actual+50000+(saved.included?100000:0)),
+      breakdown:{fixed:amount(fixed),standard:amount(standard),actual:amount(actual)}};
+  }
+  function adjustment(){
+    const last=new Date(Date.UTC(sampleYear,sampleMonthNumber-1,0)),end=last.toISOString().slice(0,10);
+    const start=end.slice(0,8)+'01',period=start.slice(0,7),days=last.getUTCDate();
+    return {...monthlyReview(),company,record_id:'DEMO-RETRO',source:'roster',source_ref:'DEMO-RAISE',effective_on:start,
+      closed_periods:[period],status:saved.included?'included':'pending',amount:'1000.00',period:sampleMonth,periods:[sampleMonth],
+      expected_revision:1,preview_hash:'demo-'+sampleMonth,blocker:null,at:saved.included,actor_name:saved.included?'示例 HR':'',
+      before:{salary:'25000.00',allowance:'500.00'},after:{salary:'26000.00',allowance:'500.00'},
+      months:[{period,calendar_days:days,amount:'1000.00',original_gross:'25500.00',revised_gross:'26500.00',
+        salary:{start,end,days,original:'25000.00',revised:'26000.00'},allowance:{start,end,days,original:'500.00',revised:'500.00'}}]};
+  }
+  async function demoPerformance(action,body){
+    const r=monthlyReview(),id=r.employment_id;
+    const match=body.company===company&&body.period===sampleMonth;
+    if(action==='settings'||action==='save'){
+      const key='policy:'+body.company+':'+body.period+(body.employment_id?':'+body.employment_id:'');
+      const current=saved[key]||{value:body.employment_id?{enabled:false,share_bps:null}:policy,revision:1,history:[]};
+      if(action==='save'){
+        if(body.expected_revision!==current.revision)return deny('REVISION_CONFLICT');
+        const entry={revision:current.revision+1,value:body.value,period:body.period,operator_name:'示例 HR',recorded_on:day()};
+        saved[key]={...entry,history:[entry,...current.history]};
+        persist();
+      }
+      return ok({...saved[key]||current,company_share_bps:r.performance.share_bps});
+    }
+    if(action==='retro_list')return ok({records:body.company===company&&(!body.employment_id||body.employment_id===id)?[adjustment()]:[]});
+    if(action==='retro_preview'||action==='retro_confirm'){
+      if(body.record_id!=='DEMO-RETRO'||body.company!==company)return deny();
+      if(action==='retro_preview')return ok(adjustment());
+      if(!match||body.preview_hash!==adjustment().preview_hash||saved.included)return deny('STALE_PREVIEW');
+      saved.included=new Date().toISOString();persist();return ok({});
+    }
+    const rows=match&&(!body.employment_ids||body.employment_ids.includes(id))?[r]:[];
+    if(action==='list_rows')return ok({rows});
+    if(action==='cost_basis')return ok({base:2600000,allowance:50000,mpf:132500});
+    if(action==='template'){
+      const data=rows.map(row=>[company,sampleMonth,id,row.employee_number,row.employee_name,store,row.position,row.coefficient,row.note]);
+      return ok({file_base64:(await rosterExport(headings,data,'每月績效')).data});
+    }
+    if(!match)return deny('PERFORMANCE_SCOPE_MISMATCH');
+    const payload=body.file_base64||JSON.stringify(body.rows);
+    if(action==='confirm'){
+      if(!preview||preview.hash!==body.preview_hash||preview.payload!==payload||preview.revision!==r.revision)return deny('STALE_PREVIEW');
+      const {changes}=preview;
+      if(changes.length){
+        const {coefficient,note}=changes[0];
+        saved.monthlyReview={revision:r.revision+1,coefficient,note};persist();
+      }
+      preview=null;return ok({updated:changes.length});
+    }
+    if(action!=='preview')return deny();
+    preview=null;
+    let inputs=body.rows;
+    if(body.file_base64){
+      try{
+        const raw=Uint8Array.from(atob(body.file_base64),c=>c.charCodeAt(0));
+        const [head,...lines]=(await readWorkbook(new Blob([raw]))).split('\n');
+        if(head!==headings.join('\t'))return deny('INVALID_OR_UNSAFE_WORKBOOK');
+        inputs=lines.filter(Boolean).map(line=>{
+          const [employer,period,employment_id,,,,,coefficient,note]=line.split('\t');
+          return {employer,period,employment_id,coefficient,note};
+        });
+      }catch{return deny('INVALID_OR_UNSAFE_WORKBOOK')}
+    }
+    const changes=[],results=[],seen=new Set();
+    let skipped=0;
+    for(const [i,item] of inputs.entries()){
+      if(!body.file_base64&&item.expected_revision!==r.revision)return deny('REVISION_CONFLICT');
+      const raw=String(item.coefficient||'').trim(),n=Math.round(Number(raw)*100);
+      const {minimum,maximum,step}=r.performance;
+      const row={...r,row_number:i+2,before:r.coefficient,coefficient:raw,note:item.note||''};
+      if(body.file_base64&&(item.employer!==company||item.period!==sampleMonth))row.error='PERFORMANCE_SCOPE_MISMATCH';
+      else if(item.employment_id!==id)row.error='PERFORMANCE_NOT_EDITABLE';
+      else if(seen.has(id))row.error='PERFORMANCE_DUPLICATE';
+      else if(!raw)skipped++;
+      else if(!/^\d(\.\d{1,2})?$/.test(raw)||n<minimum||n>maximum||(n-100)%step)row.error='PERFORMANCE_COEFFICIENT_INVALID';
+      else{
+        row.coefficient=(n/100).toFixed(2);
+        if(row.coefficient!==r.coefficient||row.note!==r.note)changes.push(row);
+        else skipped++;
+      }
+      results.push(row);seen.add(item.employment_id);
+    }
+    if(results.some(row=>row.error))return ok({changes,results,skipped});
+    preview={changes,hash:crypto.randomUUID(),revision:r.revision,payload};
+    return ok({changes,results,skipped,preview_hash:preview.hash});
+  }
   const payroll = {company,store,period:sampleMonth,employment_id:employee.employment_id,employee_no:employee.employee_no,
     display_name:employee.display_name,payroll_id:'DEMO-PAYROLL-01',kind:'monthly',revision:1,stage:'approved',
     can_calculate:false,can_approve:false,source_available:true};
@@ -583,6 +685,17 @@ export function installDemo(role) {
       case 'attendance.signature_info': case 'attendance.signature_preview': case 'attendance.signature_download': case 'attendance.signature_generated':
       case 'attendance.review_store_index': case 'attendance.query': case 'attendance.lookup': case 'leave_ledger.query':
         return attendance.read(method,q);
+      case 'employment_changes.context': return hr&&{feeds:[]};
+      case 'employment_changes.query': {
+        if(!hr)return;
+        if(q.company&&q.company!==company)return {records:[],count:0};
+        const item=adjustment();
+        const normalized={before:{...item.before,position:item.position,store},after:{...item.after,position:item.position,store},
+          effective_on:item.effective_on,source_ref:item.source_ref,reason:'薪資調整'};
+        return {records:[{...item,stage:saved.included?'effective':'closed_pending',normalized,held_reason:null,
+          ever_verified:true,can_verify_source:false,documents:[],review_history:[]}],count:1};
+      }
+      case 'business_settings.payroll_rules_read': return hr&&(saved['items:'+q.company]||{record_revision:0,items:[]});
       case 'payroll.workspace': {
         if(!hr||!inScope(q))return;
         if(q.departure_summary==='1'){
@@ -596,6 +709,11 @@ export function installDemo(role) {
           amount:calculation.net_pay,payment_method:'bank_transfer',employment_type:employee.employment_type,
           ready:calculation.ready,missing_bank:false,source_version:calculation.source_version
         }};
+        if(q.monthly_summary==='1'&&q.company===company&&q.store===store&&q.period===sampleMonth&&(!q.employment_id||q.employment_id===performanceId)){
+          const review=monthlyReview();
+          records.push({...payroll,payroll_id:'DEMO-DRAFT',stage:'draft',employment_id:performanceId,employee_no:review.employee_number,
+            display_name:review.employee_name,can_calculate:true,summary:{employment_type:'Full-time',ready:false,amount:null,missing_bank:false},review});
+        }
         if(inSampleScope&&q.wage_basis==='1'){
           const end=Date.UTC(sampleYear,sampleMonthNumber-1,1);
           const previous=new Date(Date.UTC(sampleYear,sampleMonthNumber-2,1)).toISOString().slice(0,7);
@@ -896,6 +1014,13 @@ export function installDemo(role) {
     }
     const rosterWrite=['roster_registration.maintain','roster_registration.maintenance_pay','roster_registration.save_field','roster_registration.recognize_document','roster_registration.create_employee','roster_registration.preview','roster_registration.select','roster_registration.command'].includes(method);
     const body=JSON.parse(init.body||'{}').body||{}, key=body.idempotency_key;
+    if(hr&&method.startsWith('payroll_performance.'))return demoPerformance(method.split('.').pop(),body);
+    if(hr&&method==='business_settings.payroll_rules_save'){
+      const field='items:'+body.company;
+      const revision=saved[field]?.record_revision||0;
+      if(revision!==body.expected_revision)return deny('REVISION_CONFLICT');
+      saved[field]={record_revision:revision+1,items:body.items};persist();return ok(saved[field]);
+    }
     const securityResult=security(method,body);
     if(securityResult)return ok(securityResult);
     if(method==='ops_costs.request'){
