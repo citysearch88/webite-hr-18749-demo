@@ -10,7 +10,124 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
   staff=staff.map((p,i)=>({...p,meal_line:['特色檔','公共區域','後廚'][i%3]}));
   const office=q=>reviewer&&q.store.endsWith('-OFFICE')&&q.company===company;
   const month=today.slice(0,7);
-  const state=saved.attendanceDemo??={months:{},history:{},reviews:{},receipts:{}};
+  const state=saved.attendanceDemo??={months:{},history:{},reviews:{},receipts:{},crossSplits:{}};
+  state.crossSplits??={};
+  const wkName=iso=>['週日','週一','週二','週三','週四','週五','週六'][new Date(iso+'T00:00:00Z').getUTCDay()]||'';
+  const crossDestinations=[
+    {id:'SYNTHETIC-BE02-STORE-2',label:'示例二店'},
+    {id:'SYNTHETIC-BE02-STORE-3',label:'示例三店'},
+    {id:'SYNTHETIC-BE02-STORE-4',label:'示例四店'},
+  ];
+  function ensureCrossSplits(period){
+    if(state.crossSplits[period])return state.crossSplits[period];
+    const baseDay=period===month?today:period+'-19';
+    const dNum=Number(baseDay.slice(8));
+    const prev1=period+'-'+String(Math.max(1,dNum-1)).padStart(2,'0');
+    const prev3=period+'-'+String(Math.max(1,dNum-3)).padStart(2,'0');
+    const guestDayId='demo-att-'+period+'-7';
+    state.crossSplits[period]=[
+      {
+        id:'cs-'+period+'-1',
+        day_id:guestDayId,
+        employment_id:'DEMO-ATT-GUEST',
+        employee_name:'示例支援同事',
+        employee_no:'DEMO-ATR',
+        meal_line:'特色檔 · 水吧',
+        employment_kind:'全職',
+        work_date:baseDay,
+        weekday:wkName(baseDay),
+        raw_punch:'09:00 - 19:00',
+        raw_sub:'跨 2 店打卡 · 扣飯 1.0h',
+        direction:'in',
+        peer_store_id:'SYNTHETIC-BE02-STORE-2',
+        peer_store_label:'示例二店',
+        total_minutes:540,
+        mine_minutes:300,
+        status:'pending_mine',
+        status_text:'待本店確認',
+        support_line:'特色檔 · 水吧',
+        split_mode:'multi_store',
+        segments:[
+          {store_id:'SYNTHETIC-BE02-STORE-2',store_label:'示例二店',role:'peer',start:'09:00',end:'13:00',minutes:240,state:'confirmed',state_label:'原店已核',meal_line:'特色檔 · 水吧'},
+          {store_id:store,store_label:'示例一店',role:'home',start:'14:00',end:'19:00',minutes:300,state:'pending_mine',state_label:'待本店核',meal_line:'特色檔 · 水吧'},
+        ],
+      },
+      {
+        id:'cs-'+period+'-2',
+        employment_id:'DEMO-ATT-GUEST-2',
+        employee_name:'示例支援同事 02',
+        employee_no:'DEMO-AT2',
+        meal_line:'後廚 · 熱炒',
+        employment_kind:'全職',
+        work_date:baseDay,
+        weekday:wkName(baseDay),
+        raw_punch:'11:00 - 20:00',
+        raw_sub:'本店設備打卡 · 扣飯 1.0h',
+        direction:'in',
+        peer_store_id:'SYNTHETIC-BE02-STORE-3',
+        peer_store_label:'示例三店',
+        total_minutes:480,
+        mine_minutes:480,
+        status:'pending_mine',
+        status_text:'待本店確認',
+        support_line:'後廚 · 熱炒',
+        split_mode:'single_store',
+        segments:[
+          {store_id:store,store_label:'示例三店 → 示例一店',role:'home',start:'11:00',end:'20:00',minutes:480,state:'pending_mine',state_label:'待本店核',meal_line:'後廚 · 熱炒'},
+        ],
+      },
+      {
+        id:'cs-'+period+'-3',
+        employment_id:staff[2]?.employment_id||'DEMO-EMP-3',
+        employee_name:staff[2]?.display_name||'示例同事 003',
+        employee_no:staff[2]?.employee_no||'DEMO003',
+        meal_line:'後廚 · 砧板',
+        employment_kind:'全職',
+        work_date:prev1,
+        weekday:wkName(prev1),
+        raw_punch:'09:00 - 19:00',
+        raw_sub:'跨 2 店打卡 · 扣飯 1.0h',
+        direction:'out',
+        peer_store_id:'SYNTHETIC-BE02-STORE-3',
+        peer_store_label:'示例三店',
+        total_minutes:540,
+        mine_minutes:240,
+        status:'pending_peer',
+        status_text:'待示例三店確認',
+        support_line:'後廚 · 熱炒',
+        split_mode:'multi_store',
+        segments:[
+          {store_id:store,store_label:'示例一店',role:'home',start:'09:00',end:'13:00',minutes:240,state:'confirmed',state_label:'本店已核',meal_line:'後廚 · 砧板'},
+          {store_id:'SYNTHETIC-BE02-STORE-3',store_label:'示例三店',role:'peer',start:'14:00',end:'19:00',minutes:300,state:'pending_peer',state_label:'待外店核',meal_line:'後廚 · 熱炒'},
+        ],
+      },
+      {
+        id:'cs-'+period+'-4',
+        employment_id:staff[4]?.employment_id||'DEMO-EMP-5',
+        employee_name:staff[4]?.display_name||'示例同事 005',
+        employee_no:staff[4]?.employee_no||'DEMO005',
+        meal_line:'公共區域 · 樓面',
+        employment_kind:'兼職',
+        work_date:prev3,
+        weekday:wkName(prev3),
+        raw_punch:'13:00 - 22:00',
+        raw_sub:'示例四店設備打卡 · 扣飯 1.0h',
+        direction:'out',
+        peer_store_id:'SYNTHETIC-BE02-STORE-4',
+        peer_store_label:'示例四店',
+        total_minutes:480,
+        mine_minutes:0,
+        status:'confirmed',
+        status_text:'示例四店已核',
+        support_line:'公共區域 · 樓面',
+        split_mode:'single_store',
+        segments:[
+          {store_id:'SYNTHETIC-BE02-STORE-4',store_label:'示例一店 → 示例四店',role:'peer',start:'13:00',end:'22:00',minutes:480,state:'confirmed',state_label:'外店已核',meal_line:'公共區域 · 樓面'},
+        ],
+      },
+    ];
+    return state.crossSplits[period];
+  }
   const receipts=state.receipts[actor]??={};
   const sameScope=q=>q.company===company&&q.store===store;
   const completedPair=reviewer?scopePairs.find(pair=>pair.company===company&&pair.store!==store&&!office(pair)):undefined;
@@ -150,7 +267,8 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
       }
       const records=days(q.period).filter(day=>day.scope.company===q.company&&day.scope.store===q.store).map(view);
       const signed_employees=staff.map(p=>p.employment_id).filter(employment_id=>records.some(d=>d.scope.employment_id===employment_id)&&signatures.status({...q,employment_id})?.document);
-      return {...q,as_of:today,signed_employees,read_version:records.map(d=>d.revision).join('-')||'empty',employees:staff.flatMap(p=>{
+      const cross_splits=q.store===store?ensureCrossSplits(q.period):[];
+      return {...q,as_of:today,cross_splits,cross_destinations:crossDestinations,signed_employees,read_version:records.map(d=>d.revision).join('-')||'empty',employees:staff.flatMap(p=>{
         const entries=records.filter(d=>d.scope.employment_id===p.employment_id);
         if(!entries.length)return [];
         const can_print_month=entries.some(day=>day.home_store===q.store)||p.store_id===q.store||p.assignment?.home_store_id===q.store;
@@ -268,6 +386,58 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
   const previews=new Map();
   async function write(method,b){
     if(method==='attendance.signature_upload')return signatures.upload(b);
+    if(method==='attendance.cross_split_command'){
+      if(!manager||!sameScope(b))return deny();
+      const list=ensureCrossSplits(b.period||month);
+      if(b.op==='confirm'){
+        const item=list.find(r=>r.id===b.id);
+        if(!item)return deny();
+        item.mine_minutes=Number(b.mine_minutes)||item.mine_minutes;
+        item.support_line=b.support_line||item.support_line;
+        item.status='confirmed';
+        item.status_text='本店已核';
+        item.segments=item.segments.map(s=>s.role==='home'?{...s,minutes:item.mine_minutes,start:b.start||s.start,end:b.end||s.end,state:'confirmed',state_label:'本店已核',meal_line:item.support_line}:s);
+        item.total_minutes=item.segments.reduce((sum,s)=>sum+s.minutes,0);
+        persist();
+        return ok({item});
+      }
+      if(b.op==='return'){
+        const item=list.find(r=>r.id===b.id);
+        if(!item)return deny();
+        item.status='returned';
+        item.status_text=item.direction==='in'?'已退回原店':'已撤回外派';
+        item.mine_minutes=0;
+        persist();
+        return ok({item});
+      }
+      if(b.op==='save_split'){
+        const item=list.find(r=>r.id===b.recordId);
+        if(!item)return deny();
+        const homeMins=Number(b.homeMinutes)||0,supMins=Number(b.supportMinutes)||0;
+        item.peer_store_id=b.targetStoreId||item.peer_store_id;
+        item.peer_store_label=b.targetStoreLabel||item.peer_store_label;
+        item.split_mode=b.mode||'multi_store';
+        item.support_line=b.supportLine||item.support_line;
+        item.mine_minutes=homeMins;
+        item.total_minutes=homeMins+supMins;
+        item.status='pending_peer';
+        item.status_text='待'+item.peer_store_label+'確認';
+        item.segments=b.mode==='single_store'
+          ?[{store_id:item.peer_store_id,store_label:'示例一店 → '+item.peer_store_label,role:'peer',start:b.supportStart,end:b.supportEnd,minutes:supMins,state:'pending_peer',state_label:'待外店核',meal_line:item.support_line}]
+          :[
+            {store_id:store,store_label:'示例一店',role:'home',start:b.homeStart,end:b.homeEnd,minutes:homeMins,state:'confirmed',state_label:'本店已核',meal_line:item.meal_line},
+            {store_id:item.peer_store_id,store_label:item.peer_store_label,role:'peer',start:b.supportStart,end:b.supportEnd,minutes:supMins,state:'pending_peer',state_label:'待外店核',meal_line:item.support_line},
+          ];
+        persist();
+        return ok({item});
+      }
+      if(b.op==='create_split'&&b.record){
+        list.unshift(b.record);
+        persist();
+        return ok({item:b.record});
+      }
+      return deny();
+    }
     const key=b.idempotency_key||('apply:'+b.preview_ref);
     if(receipts[key])return ok(receipts[key]);
     const commit=result=>{receipts[key]=result;persist();return ok(result)};

@@ -1,6 +1,6 @@
 import {securityDemo} from './security-demo.js?v=d99b728a17d0';
 import {installCosts} from './v1-ops.js?v=959842b191fc';
-import {attendanceDemo} from './attendance-demo.js?v=3e9905f0b2a8';
+import {attendanceDemo} from './attendance-demo.js?v=f76c6816c961';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
 
@@ -1135,7 +1135,7 @@ export function installDemo(role) {
       const result={resource_id:id,revision,hidden};
       receipts.set('visibility:'+key,result);persist();return ok(result);
     }
-    if(['attendance.office_adjustment','attendance.signature_upload','attendance.period_preview','attendance.period_command','attendance.review_preview','attendance.review_command','attendance.export_preview','attendance.export_command',
+    if(['attendance.office_adjustment','attendance.signature_upload','attendance.cross_split_command','attendance.period_preview','attendance.period_command','attendance.review_preview','attendance.review_command','attendance.export_preview','attendance.export_command',
       'leave_ledger.command','leave_ledger.settlement_preview','leave_ledger.settlement_command'].includes(method))return attendance.write(method,body);
     const accessMethod=['sensitive_access.catalog','sensitive_access.view'].includes(method)||method==='sensitive_access.command'&&
       (body.action==='request'||rosterEditor&&['review','save_settings'].includes(body.action));
