@@ -1,6 +1,6 @@
 import {securityDemo} from './security-demo.js?v=d99b728a17d0';
 import {installCosts} from './v1-ops.js?v=959842b191fc';
-import {attendanceDemo} from './attendance-demo.js?v=3c3722ebc2b3';
+import {attendanceDemo} from './attendance-demo.js?v=3e9905f0b2a8';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
 
@@ -45,6 +45,7 @@ export function installDemo(role) {
   const day = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Hong_Kong',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const dual = hr && new URLSearchParams(location.search).get('role')==='dual';
   const actor = 'demo-' + (dual?'dual':role), settings = structuredClone(samples['business_settings.settings_read']);
+  if(typeof document!=='undefined'&&typeof document.cookie==='string')document.cookie='user_id='+encodeURIComponent(actor)+'; path=/; SameSite=Lax';
   settings['section=export-templates'] = {record_revision:0,values:{payroll_templates:[]}};
   const ctx = structuredClone(samples['people.context']['']);
   ctx.actor = actor;
@@ -697,6 +698,11 @@ export function installDemo(role) {
       }
       case 'business_settings.payroll_rules_read': return hr&&(saved['items:'+q.company]||{record_revision:0,items:[]});
       case 'payroll.workspace': {
+        if(manager&&inScope(q)&&(q.store_summary==='1'||q.store_summary==='all')&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(q.period)){
+          return {company:q.company,store:q.store,period:q.period,store_summary:q.store_summary,count:7,pending:0,state:'estimate',
+            amounts:{base:'108600.00',overtime_pay:'4320.00',allowance:'3500.00',other_earnings:'0.00',gross:'116420.00',
+              late_early:'120.00',unpaid_absence:'0.00',other_deductions:'0.00',employee_mpf:'5430.00',net:'110870.00'}};
+        }
         if(!hr||!inScope(q))return;
         if(q.departure_summary==='1'){
           const records=q.company===company&&q.store===store&&q.period===sampleMonth&&

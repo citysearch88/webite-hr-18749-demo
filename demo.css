@@ -250,7 +250,7 @@ html[data-webite-demo] #app .offboarding .departure-footer .next-action button {
     border-radius: var(--ui-field-radius);
   }
 
-  html[data-webite-demo] :is(.task-surface, .decision-dialog) :is(button:not(.text-action), select, .store-trigger, .b-date-trigger),
+  html[data-webite-demo] :is(.task-surface:not(.whr-surface), .decision-dialog) :is(button:not(.text-action), select, .store-trigger, .b-date-trigger),
   html[data-webite-demo] #app .offboarding :is(.facts .b-date-trigger, .facts .store-trigger, .departure-footer .next-action button) {
     min-height: 44px;
     border-radius: var(--ui-field-radius);

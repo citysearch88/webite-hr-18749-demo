@@ -27,49 +27,84 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
     if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(period)||period>month)return [];
     if(!state.months[period]){
       const date=period===month?today:period+'-20';
+      const past=period<month;
       state.months[period]=staff.map((p,i)=>{
+        const isOt=!past&&i===5, isLeave=!past&&i===6, isCross=!past&&i===7;
+        const planOn=isCross?'14:00:00':isOt?'11:00:00':'09:00:00';
+        const planOff=isCross?'20:00:00':isOt?'21:00:00':'18:00:00';
         const punches=['OnDuty','OffDuty'].map((check_type,j)=>{
-          const planned_at=date+(j?'T18:00:00':'T09:00:00')+'+08:00';
-          return {check_type,planned_at,actual_at:(i===2||((i===0||i===1)&&j))?null:planned_at};
+          const planned_at=date+'T'+(j?planOff:planOn)+'+08:00';
+          const missingPunch=!past&&(i===2||isLeave||((i===0||i===1)&&j));
+          const actual=missingPunch?null:!past&&i===3&&!j?date+'T09:05:00+08:00':isOt&&j?date+'T22:30:00+08:00':planned_at;
+          return {check_type,planned_at,actual_at:actual};
         });
-        const past=period<month;
         if(past)punches.forEach(punch=>{punch.actual_at=punch.planned_at;});
-        const missing=punches.some(item=>!item.actual_at);
-        const facts={punches,issues:missing?['ATTENDANCE_MISSING_PUNCH']:i===3?['LATE']:[],actual_minutes:missing?null:i===3?'475':'480',
-          normal_minutes:missing?null:i===3?'475':'480',late_minutes:i===3?'5':'0',unpaid_minutes:'60',overtime:[]};
-        if(i===3)punches[0].actual_at=date+'T09:05:00+08:00';
-        const checked=past||i===0||i>=4, source_version='demo-source-'+i;
-        const returned=!past&&i===5,changed=!past&&i===6;
-        const state=i===0||changed?'pending':returned?'returned':past&&i===1?'not_submitted':checked?'passed':'not_submitted';
+        const missing=!isLeave&&punches.some(item=>!item.actual_at);
+        const mins=isLeave?'0':missing?null:isCross?'360':isOt?'630':!past&&i===3?'475':'480';
+        const normMins=isLeave?'0':missing?null:isCross?'360':isOt?'540':!past&&i===3?'475':'480';
+        const otList=isOt?[{status:'pending',requested_start:date+'T21:00:00+08:00',requested_end:date+'T22:30:00+08:00',approved_minutes:null}]:[];
+        const facts={punches,issues:missing?['ATTENDANCE_MISSING_PUNCH']:!past&&i===3?['LATE']:isOt?['OVERTIME_PENDING']:[],
+          actual_minutes:mins,normal_minutes:normMins,late_minutes:!past&&i===3?'5':'0',unpaid_minutes:isCross||isLeave?'0':'60',overtime:otList,
+          ...(isLeave?{selected_leave:{id:'demo-事假',name:'事假'}}:{})};
+        const checked=past||i===0||i===4||isLeave, source_version='demo-source-'+i;
+        const home=isOt?store:p.store;
+        const revState=i===0?'pending':past&&i===1?'not_submitted':checked?'passed':'not_submitted';
         const adoptedFacts=structuredClone(facts);
-        if(i===0)Object.assign(adoptedFacts,{punches:punches.map(p=>({...p,actual_at:p.planned_at})),actual_minutes:'480',normal_minutes:'480',issues:[]});
+        if(i===0)Object.assign(adoptedFacts,{punches:punches.map(pt=>({...pt,actual_at:pt.planned_at})),actual_minutes:'480',normal_minutes:'480',issues:[]});
         const changes=i===0?[{at:date+'T18:30:00+08:00',actor:'demo-store_manager',reason:'已核對當日下班紀錄',before:punches,after:adoptedFacts.punches}]:[];
-        return {day_id:'demo-att-'+period+'-'+i,home_store:p.store,scope:{company,store,person_id:p.person_id,employment_id:p.employment_id,work_day:date},
-          revision:1,source_version,source_complete:true,source_changed:changed,source_stale:false,current_source:{source_version,observed_at:date+'T19:00:00+08:00',facts},
-          adopted:checked?{source_version:changed?source_version+'-earlier':source_version,facts:adoptedFacts,confirmation_kind:i===0||past&&i===1||returned||changed?'manual':'automatic_normal',version:'demo-adopt-'+i,confirmed_at:date+'T19:00:00+08:00'}:null,
-          review_state:state,pending:changed?'source_difference':returned?'returned':i===0?'hr_review':checked?null:'confirmation_required',
-          owner:i===0?'hr':checked?null:'manager',time_changes:changes,review_events:[]};
+        const events=i===0?[{at:date+'T18:30:00+08:00',actor:'demo-store_manager',reason:'已核對當日下班紀錄',action:'correct'}]:[];
+        const rec={day_id:'demo-att-'+period+'-'+i,home_store:home,scope:{company,store,person_id:p.person_id,employment_id:p.employment_id,work_day:date},
+          revision:1,source_version,source_complete:true,source_changed:false,source_stale:false,current_source:{source_version,observed_at:date+'T19:00:00+08:00',facts},
+          adopted:checked?{source_version,facts:adoptedFacts,confirmation_kind:i===0||past&&i===1?'manual':'automatic_normal',version:'demo-adopt-'+i,confirmed_at:date+'T19:00:00+08:00'}:null,
+          review_state:revState,pending:i===0?'hr_review':checked?null:'confirmation_required',
+          owner:i===0?'hr':checked?null:'manager',time_changes:changes,review_events:events};
+        if(isOt)rec.overtime_review={regular_minutes:'540',overtime_minutes:'90',total_minutes:'630'};
+        return rec;
       });
-      if(period===month&&Number(today.slice(8))>2){
-        const earlier=period+'-'+String(Number(today.slice(8))-1).padStart(2,'0');
-        const entries=state.months[period].slice(0,5);
-        for(const row of entries){
-          const record=structuredClone(row);
-          const move=punch=>Object.fromEntries(Object.entries(punch).map(([key,value])=>[key,typeof value==='string'?value.replace(today,earlier):value]));
-          record.day_id+='-prior';record.scope.work_day=earlier;
-          record.current_source.facts.punches=record.current_source.facts.punches.map(punch=>move({...punch,actual_at:punch.planned_at}));
-          Object.assign(record.current_source.facts,{normal_minutes:'480',actual_minutes:'480',late_minutes:'0',issues:[]});
-          record.adopted={...row.adopted,source_version:row.source_version,version:'demo-prior-'+row.day_id,confirmed_at:earlier+'T19:00:00+08:00',
-            facts:structuredClone(record.current_source.facts),confirmation_kind:'automatic_normal'};
-          record.source_changed=false;record.pending=null;record.owner=null;record.review_state='passed';record.time_changes=[];
-          state.months[period].push(record);
+      if(period===month&&Number(today.slice(8))>1){
+        const todayNum=Number(today.slice(8));
+        for(let dNum=todayNum-1;dNum>=1;dNum--){
+          const earlier=period+'-'+String(dNum).padStart(2,'0');
+          const wk=new Date(earlier+'T00:00:00Z').getUTCDay();
+          staff.forEach((p,i)=>{
+            if(i===7&&dNum!==todayNum-3)return;
+            if(i<7&&(wk===(i+1)%7))return;
+            const isCrossDay=i===7;
+            const isEditedDay=!isCrossDay&&dNum===todayNum-2&&(i===1||i===3);
+            const onT=isCrossDay?'14:00:00':'09:00:00', offT=isCrossDay?'20:00:00':isEditedDay?'19:00:00':'18:00:00';
+            const rawOffT=isCrossDay?'20:00:00':'18:00:00';
+            const mins=isCrossDay?'360':isEditedDay?'540':'480';
+            const rawPunches=[
+              {check_type:'OnDuty',planned_at:earlier+'T'+onT+'+08:00',actual_at:earlier+'T'+onT+'+08:00'},
+              {check_type:'OffDuty',planned_at:earlier+'T'+rawOffT+'+08:00',actual_at:isEditedDay?null:earlier+'T'+rawOffT+'+08:00'},
+            ];
+            const adoptPunches=[
+              {check_type:'OnDuty',planned_at:earlier+'T'+onT+'+08:00',actual_at:earlier+'T'+onT+'+08:00'},
+              {check_type:'OffDuty',planned_at:earlier+'T'+rawOffT+'+08:00',actual_at:earlier+'T'+offT+'+08:00'},
+            ];
+            const rawFacts={punches:rawPunches,issues:isEditedDay?['ATTENDANCE_MISSING_PUNCH']:[],actual_minutes:isEditedDay?null:mins,normal_minutes:isEditedDay?null:mins,late_minutes:'0',unpaid_minutes:isCrossDay?'0':'60',overtime:[]};
+            const adoptFacts={punches:adoptPunches,issues:[],actual_minutes:mins,normal_minutes:mins,late_minutes:'0',unpaid_minutes:isCrossDay?'0':'60',overtime:[]};
+            const srcVer='demo-src-'+dNum+'-'+i;
+            state.months[period].push({
+              day_id:'demo-att-'+period+'-'+i+'-d'+String(dNum).padStart(2,'0'),
+              home_store:i===5?store:p.store,
+              scope:{company,store,person_id:p.person_id,employment_id:p.employment_id,work_day:earlier},
+              revision:1,source_version:srcVer,source_complete:true,source_changed:false,source_stale:false,
+              current_source:{source_version:srcVer,observed_at:earlier+'T19:30:00+08:00',facts:rawFacts},
+              adopted:{source_version:srcVer,version:'demo-prior-'+dNum+'-'+i,confirmed_at:earlier+'T19:35:00+08:00',facts:adoptFacts,confirmation_kind:isEditedDay?'manual':'automatic_normal'},
+              review_state:'not_submitted',pending:null,owner:null,
+              time_changes:isEditedDay?[{at:earlier+'T19:35:00+08:00',actor:'demo-store_manager',reason:'晚市收舖補錄下班時間',before:rawPunches,after:adoptPunches}]:[],
+              review_events:isEditedDay?[{at:earlier+'T19:35:00+08:00',actor:'demo-store_manager',reason:'晚市收舖補錄下班時間',action:'correct'}]:[],
+            });
+          });
         }
       }
     }
     const rows=state.months[period], example=rows.find(row=>row.scope.employment_id===staff.at(-1)?.employment_id);
     if(!completedPair||!example)return rows;
     const completed={...example,day_id:example.day_id+'-completed-store',scope:{...example.scope,...completedPair},
-      home_store:completedPair.store,review_state:'passed',pending:null,owner:null,source_changed:false,source_stale:false};
+      home_store:completedPair.store,adopted:example.adopted??{source_version:example.source_version,version:'demo-completed',confirmed_at:today+'T19:00:00+08:00',facts:structuredClone(example.current_source.facts),confirmation_kind:'automatic_normal'},
+      review_state:'passed',pending:null,owner:null,source_changed:false,source_stale:false};
     return [...rows,completed];
   }
   const findDay=id=>typeof id==='string'&&days(id.slice(9,16)).find(d=>d.day_id===id);
@@ -81,17 +116,19 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
     }
     if(!manager||d.review_state==='passed'||d.adopted?.confirmation_kind==='automatic_normal'||['pending','resubmitted'].includes(d.review_state))return [];
     const count=d.current_source.facts.punches.filter(p=>p.actual_at).length;
-    if(d.adopted&&d.review_state!=='returned')return ['submit_days'];
-    const list=count===0?['correct','select_leave']:count===1?['correct']:['accept_exception'];
+    if(d.adopted&&d.review_state!=='returned')return ['submit_days','correct'];
+    const list=count===0?['correct','select_leave']:count===1?['correct']:d.overtime_review?['accept_exception']:['accept_exception','correct'];
     return d.adopted&&d.review_state==='returned'?[...list,'resubmit']:list;
   }
   function view(d){
     const allowed_actions=actions(d),result={...d,facts:d.adopted?.facts??d.current_source.facts,allowed_actions,can_select_leave:allowed_actions.includes('select_leave')};
     result.can_hr_adjust=allowed_actions.includes('hr_adjust');
+    const facts=d.current_source.facts, date=d.scope.work_day;
+    const onPlan=facts.punches?.[0]?.planned_at?.slice(11,16)||'09:00';
+    const interval=(start,end)=>({start:date+'T'+start+':00+08:00',end:date+'T'+end+':00+08:00'});
+    const planned_net_intervals=onPlan==='14:00'?[interval('14:00','20:00')]:onPlan==='11:00'?[interval('11:00','15:00'),interval('16:00','21:00')]:[interval('09:00','13:00'),interval('14:00','18:00')];
+    result.current_source={...d.current_source,facts:{...facts,planned_net_intervals}};
     if(result.can_select_leave){
-      const facts=d.current_source.facts, date=d.scope.work_day;
-      const interval=(start,end)=>({start:date+'T'+start+':00+08:00',end:date+'T'+end+':00+08:00'});
-      result.current_source={...d.current_source,facts:{...facts,planned_net_intervals:[interval('09:00','13:00'),interval('14:00','18:00')]}};
       const formal=['年假','法定假日','有薪病假'];
       const order=name=>formal.includes(name)?formal.indexOf(name):formal.length;
       result.leave_types=leaveTypes().filter(x=>x.active).sort((a,b)=>order(a.name)-order(b.name)).map(({id,name})=>({id,name}));
@@ -119,7 +156,9 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
         const can_print_month=entries.some(day=>day.home_store===q.store)||p.store_id===q.store||p.assignment?.home_store_id===q.store;
         const period_submitted=entries.some(d=>['passed','pending','resubmitted','returned'].includes(d.review_state));
         const source_version=entries.map(d=>d.day_id+':'+d.revision).join(',');
-        return [{...p,can_print_month,period_submitted,submit_ready:q.period<month&&entries.every(d=>d.adopted&&!d.source_changed&&d.review_state==='not_submitted'),
+        const unsubmitted=entries.filter(d=>d.adopted&&!d.source_changed&&d.review_state==='not_submitted');
+        const allReady=entries.every(d=>d.adopted&&!d.source_changed&&d.review_state!=='returned');
+        return [{...p,can_print_month,period_submitted,submit_ready:unsubmitted.length>0&&allReady,
           source:{period:{start_on:q.period+'-01',end_on:monthEnd(q.period)},source_version,records:entries,missing:[]}}];
       })};
     }
@@ -187,17 +226,33 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
       Object.assign(facts,{selected_leave:{id:selected.id,name:selected.name},normal_minutes:'0',actual_minutes:'0',issues:[]});
       next.time_changes.push({at,actor,reason,before:[],after:[],before_leave:before.selected_leave?.name,after_leave:selected.name});
     }else if(action==='correct'){
-      const start=choice.start,end=choice.end;
-      if(!start||!end||!Number.isFinite(Date.parse(start))||Date.parse(end)<=Date.parse(start)||!Number.isFinite(Number(choice.net_minutes))||Number(choice.net_minutes)<0)return;
+      const normIso=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)?v+':00+08:00':v;
+      const start=normIso(choice.start),end=normIso(choice.end);
+      if(!start||!end||!Number.isFinite(Date.parse(start))||Date.parse(end)<=Date.parse(start))return;
       const values=[start,end];
-      if(raw.punches.some((p,i)=>p.actual_at&&Date.parse(p.actual_at)!==Date.parse(values[i])))return;
-      if(!raw.punches.some(p=>p.actual_at)){
+      let net=choice.net_minutes!=null&&choice.net_minutes!==''?Number(choice.net_minutes):NaN;
+      if(!Number.isFinite(net)){
         const intervals=view(d).current_source.facts.planned_net_intervals;
-        const elapsed=intervals.reduce((total,x)=>total+Math.max(0,Math.min(Date.parse(end),Date.parse(x.end))-Math.max(Date.parse(start),Date.parse(x.start))),0);
-        if(!elapsed||Number(choice.net_minutes)!==elapsed/60000)return;
+        const elapsed=intervals?intervals.reduce((total,x)=>total+Math.max(0,Math.min(Date.parse(end),Date.parse(x.end))-Math.max(Date.parse(start),Date.parse(x.start))),0)/60000:0;
+        const span=Math.round((Date.parse(end)-Date.parse(start))/60000);
+        net=elapsed>0?elapsed:Math.max(0,span>=360?span-60:span);
       }
-      Object.assign(facts,{punches:raw.punches.map((p,i)=>({...p,actual_at:values[i]})),normal_minutes:String(choice.net_minutes),actual_minutes:String(choice.net_minutes),issues:[]});
+      if(!Number.isFinite(net)||net<0)return;
+      Object.assign(facts,{punches:raw.punches.map((p,i)=>({...p,actual_at:values[i]})),selected_leave:undefined,normal_minutes:String(net),actual_minutes:String(net),issues:[]});
       next.time_changes.push({at,actor,reason,before:before.punches,after:facts.punches});
+      delete next.overtime_review;
+    }else if(action==='accept_exception'&&d.overtime_review){
+      const otChoice=choice.overtime_choice==='regular'?'regular':'include';
+      const totalMins=otChoice==='regular'?d.overtime_review.regular_minutes:d.overtime_review.total_minutes;
+      Object.assign(facts,{
+        manager_overtime_choice:otChoice,
+        normal_minutes:d.overtime_review.regular_minutes,
+        actual_minutes:totalMins,
+        issues:[],
+        overtime:(facts.overtime||[]).map(o=>({...o,status:otChoice==='regular'?'rejected':'approved',approved_minutes:otChoice==='regular'?'0':d.overtime_review.overtime_minutes})),
+      });
+      next.time_changes.push({at,actor,reason,overtime_choice:otChoice,before_minutes:d.overtime_review.total_minutes,after_minutes:totalMins,before:before.punches,after:facts.punches});
+      delete next.overtime_review;
     }
     if(['accept_exception','correct','select_leave'].includes(action)){
       next.adopted={source_version:d.source_version,version:crypto.randomUUID(),confirmed_at:at,facts,confirmation_kind:'manual'};
@@ -229,7 +284,9 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
       const period=b.period.start_on.slice(0,7);
       const employee=read('attendance.workspace',{company,store,period}).employees.find(p=>p.employment_id===b.period.employment_id);
       if(!employee?.submit_ready||employee.source.source_version!==b.period.expected_version)return deny('REVISION_CONFLICT');
-      const proposed=employee.source.records.map(d=>review(d,'submit_days',{day_id:d.day_id,expected_revision:d.revision,adoption_version:d.adopted.version},b.reason));
+      const targets=employee.source.records.filter(d=>d.adopted&&d.review_state==='not_submitted');
+      if(!targets.length)return deny('REVISION_CONFLICT');
+      const proposed=targets.map(d=>review(d,'submit_days',{day_id:d.day_id,expected_revision:d.revision,adoption_version:d.adopted.version},b.reason));
       if(proposed.some(d=>!d))return deny();
       const receipt_id=crypto.randomUUID(),result={receipt_id,days:proposed.map(d=>({day_id:d.day_id,before:findDay(d.day_id).adopted,after:d.adopted}))};
       previews.set(receipt_id,{method,proposed});return ok(result);
@@ -243,13 +300,13 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
       if(!Array.isArray(b.days)||!b.days.length||!b.idempotency_key||new Set(b.days.map(x=>x.day_id)).size!==b.days.length)return deny();
       const proposed=[];
       for(const c of b.days){const d=findDay(c.day_id),next=d&&review(d,b.action,{...c,idempotency_key:b.idempotency_key},c.reason||b.reason);if(!next)return deny();proposed.push(next)}
-      const receipt_id=crypto.randomUUID(),result={receipt_id,request:b,days:proposed.map(d=>({day_id:d.day_id,before:findDay(d.day_id).adopted,after:d.adopted}))};
-      previews.set(receipt_id,{method,proposed});return ok(result);
+      const receipt_id=crypto.randomUUID(),result={receipt_id,action:b.action,request:b,days:proposed.map(d=>({day_id:d.day_id,before:findDay(d.day_id).adopted,after:d.adopted}))};
+      previews.set(receipt_id,{method,action:b.action,proposed});return ok(result);
     }
     if(method==='attendance.review_command'){
       const pr=previews.get(b.preview_ref);
       if(pr?.method!=='attendance.review_preview'||pr.proposed.some(d=>findDay(d.day_id)?.revision!==d.revision-1))return deny('REVISION_CONFLICT');
-      pr.proposed.forEach(d=>Object.assign(findDay(d.day_id),d));return commit({days:pr.proposed.map(({day_id,revision})=>({day_id,revision}))});
+      pr.proposed.forEach(d=>Object.assign(findDay(d.day_id),d));return commit({action:pr.action,days:pr.proposed.map(({day_id,revision,adopted})=>({day_id,revision,after:adopted}))});
     }
     if(method==='leave_ledger.settlement_preview'){
       if(!sameScope(b)||!reviewer||b.as_manager!==false)return deny();
