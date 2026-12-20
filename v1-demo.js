@@ -1,6 +1,6 @@
 import {securityDemo} from './security-demo.js?v=d99b728a17d0';
 import {installCosts} from './v1-ops.js?v=959842b191fc';
-import {attendanceDemo} from './attendance-demo.js?v=fadc8627dff6';
+import {attendanceDemo} from './attendance-demo.js?v=a1a8d9f7d793';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
 
@@ -682,7 +682,7 @@ export function installDemo(role) {
       case 'sensitive_access.query': return {requests:sensitiveRequests.filter(r=>accessible(r)&&(!q.request_id||r.id===q.request_id)).map(r=>({...r,store:staffById(r.selection.target_id)?.person.store??store,state:accessState(r)})),next_after:null};
       case 'roster_control.requests': return {requests:exportRequests.filter(r=>accessible(r)&&(!q.request_id||q.request_id===r.request_id)).map(r=>({...r,state:exportState(r)})),next_after:null};
       case 'attendance.workspace':
-        if(inScope(q)&&!hr&&(q.company!==company||q.store!==store))return {...q,as_of:workDay,read_version:'empty',employees:[]};
+        if(inScope(q)&&!hr&&q.company!==company)return {...q,as_of:workDay,read_version:'empty',employees:[]};
       case 'attendance.signature_info': case 'attendance.signature_preview': case 'attendance.signature_download': case 'attendance.signature_generated':
       case 'attendance.review_store_index': case 'attendance.query': case 'attendance.lookup': case 'leave_ledger.query':
         return attendance.read(method,q);
