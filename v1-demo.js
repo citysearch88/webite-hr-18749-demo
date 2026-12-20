@@ -83,6 +83,8 @@ export function installDemo(role) {
   const sensitiveRequests=saved.requests??=[];
   const accessSettings=()=>({...samples['sensitive_access.context'][''],...saved.sensitive,can_request:manager||hr,can_review:rosterEditor});
   const restrictionSelection=s=>s?.target_id===restrictionId&&s.item==='restriction_reason'&&s.representation==='text'&&s.document_id==='';
+  const accountName=id=>({'demo-store_manager':'林俊傑','demo-hr':'黃嘉欣','demo-super_admin':'示例管理員','demo-dual':'示例店長'}[id]||id);
+  const withNames=r=>({...r,requester_name:accountName(r.requester),history:r.history.map(e=>({...e,actor_name:accountName(e.actor)}))});
   const accessible=r=>rosterEditor||r.requester===actor;
   function accessState(r){
     if(r.state==='approved'&&Date.parse(r.expires_at)<=Date.now())return 'expired';
@@ -679,8 +681,8 @@ export function installDemo(role) {
         return {...accessSettings(),items:protectedItems(staff).map(selection=>({selection,available:staff.documents?.includes(selection.item)===true}))};
       }
       case 'sensitive_access.context': return accessSettings();
-      case 'sensitive_access.query': return {requests:sensitiveRequests.filter(r=>accessible(r)&&(!q.request_id||r.id===q.request_id)).map(r=>({...r,store:staffById(r.selection.target_id)?.person.store??store,state:accessState(r)})),next_after:null};
-      case 'roster_control.requests': return {requests:exportRequests.filter(r=>accessible(r)&&(!q.request_id||q.request_id===r.request_id)).map(r=>({...r,state:exportState(r)})),next_after:null};
+      case 'sensitive_access.query': return {requests:sensitiveRequests.filter(r=>accessible(r)&&(!q.request_id||r.id===q.request_id)).map(r=>({...withNames(r),store:staffById(r.selection.target_id)?.person.store??store,state:accessState(r)})),next_after:null};
+      case 'roster_control.requests': return {requests:exportRequests.filter(r=>accessible(r)&&(!q.request_id||q.request_id===r.request_id)).map(r=>({...withNames(r),state:exportState(r)})),next_after:null};
       case 'attendance.workspace':
         if(inScope(q)&&!hr&&q.company!==company)return {...q,as_of:workDay,read_version:'empty',employees:[]};
       case 'attendance.signature_info': case 'attendance.signature_preview': case 'attendance.signature_download': case 'attendance.signature_generated':
@@ -837,7 +839,7 @@ export function installDemo(role) {
         const former={...row,id:'SYNTHETIC-RELEASED',name:'示例已解除人員',source_summary:'完成核對，已解除限制',state:'released',can_request_reason:false};
         const rows=rosterEditor?[row,former].map(r=>({...r,can_manage:r.id===restrictionId&&r.state==='active',subject:{origin_kind:'former_employee',origin_date:r.listed_on,employment_id:null}})):
           manager&&inScope(row)&&row.state==='active'?[row]:[];
-        return {records:rows.filter(r=>!q.record_id||q.record_id===r.id).slice(Number(q.offset)||0,(Number(q.offset)||0)+(Number(q.limit)||100))};
+        return {viewer:manager?'manager':'hr',can_manage:rosterEditor,pairs:[],requests:[],synthetic:true,records:rows.filter(r=>!q.record_id||q.record_id===r.id).slice(Number(q.offset)||0,(Number(q.offset)||0)+(Number(q.limit)||100))};
       }
       case 'management_operations.overview': return (admin||dual)&&{stores:catalog.stores.filter(s=>s.active).length,recent:[
         {at:day()+' 10:24',actor:'示例管理員',target:'示例店長',action:'調整權限'},

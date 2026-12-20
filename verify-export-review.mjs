@@ -47,8 +47,8 @@ try{
   }else{
   assert.equal(file.suggestedFilename(),'demo-roster.csv')
   const csv=await readFile(await file.path(),'utf8')
-  assert.equal(csv.trim().split(/\r?\n/).length,8)
-  assert.ok(csv.includes('DEMO007') && !csv.includes('DEMO008'))
+  assert.equal(csv.trim().split(/\r?\n/).length,7)
+  assert.deepEqual(csv.match(/DEMO[0-9]+/g),['DEMO001','DEMO002','DEMO003','DEMO004','DEMO005','DEMO007'])
   }
   await dialog.getByText('原檔已發出',{exact:true}).waitFor()
   assert.equal(await dialog.getByRole('button',{name:/下載/}).count(),0)
