@@ -199,7 +199,11 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         assert.equal(results.payroll,role==='hr'?200:403);
         const expectedDays = [results.day];
         const dayOfMonth = Number(results.day.slice(8));
-        if (dayOfMonth > 2) expectedDays.push(results.day.slice(0, 8) + String(dayOfMonth - 1).padStart(2, '0'));
+        // The first synthetic employee rests on Mondays, except for today's sample.
+        for (let d=dayOfMonth-1;d>0;d--) {
+          const date=results.day.slice(0,8)+String(d).padStart(2,'0');
+          if (new Date(date+'T00:00:00Z').getUTCDay()!==1) expectedDays.push(date);
+        }
         assert.deepEqual(results.workDays, expectedDays);
         assert.equal(results.scopedRows,true);
         assert.equal(results.detail,true);
