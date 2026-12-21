@@ -285,6 +285,7 @@ export function installDemo(role) {
   const validGrant = body => openingGroups.some(g=>g.id===body.group_id&&g.role===body.role)
     &&Array.isArray(body.stores)&&body.stores.includes(store)&&body.stores.every(id=>openingStores.includes(id))&&new Set(body.stores).size===body.stores.length;
   const candidate = {employee_name:employee.display_name,company,store,source_version:'demo-v1',identity:{employment_id:employee.employment_id,person_id:employee.person_id,employee_no:employee.employee_no}};
+  let registrationNote = '';
   const workDay = day(), sampleMonth = workDay.slice(0,7);
   const retryPaymentId='DEMO-PAY-03',retryOrganization='DEMO-CORP',retryRecipient='DEMO-DINGTALK-003';
   const retryStaff=examples[1];
@@ -829,9 +830,9 @@ export function installDemo(role) {
         ]};
       case 'personnel_followups.query':
         return hr&&{items:q.kind==='mpf_enrolment'&&!Number(q.offset)?[{
-          item_id:'DEMO-MPF-01',employee_name:employee.display_name,employee_no:employee.employee_no,revision:1,
+          item_id:'DEMO-MPF-01',employee_name:employee.display_name,employee_no:employee.employee_no,hired_on:employee.start_date,revision:registrationNote?1:0,
           binding:{company:employee.company,employment_id:employee.employment_id},store:employee.store,
-          status:'needs_verification',applicability:'unknown',legal_deadline:null,due_on:workDay,review_on:workDay,followup_on:workDay,needs_recheck:false,can_submit:true,note:''
+          status:registrationNote?'completed':'needs_verification',applicability:'unknown',legal_deadline:null,due_on:workDay,review_on:workDay,followup_on:workDay,needs_recheck:false,can_submit:true,note:registrationNote
         }]:[]};
       case 'mpf_bills.contribution_worklist':
         return hr&&ctx.scope_pairs.some(pair=>pair.company===q.company)&&{company:q.company,contribution_period:q.contribution_period,file_purpose:'internal_review',groups:[],pending:[],recorded:[],not_applicable_count:0};
@@ -1028,6 +1029,15 @@ export function installDemo(role) {
     }
     const rosterWrite=['roster_registration.maintain','roster_registration.maintenance_pay','roster_registration.save_field','roster_registration.recognize_document','roster_registration.create_employee','roster_registration.preview','roster_registration.select','roster_registration.command'].includes(method);
     const body=JSON.parse(init.body||'{}').body||{}, key=body.idempotency_key;
+    if(hr&&(method==='personnel_followups.preview'||method==='personnel_followups.command')){
+      const preview=method==='personnel_followups.preview', data=preview?body:body.content;
+      const row=data?.rows?.[0];
+      if(registrationNote||data?.source!=='roster'||data.rows?.length!==1||row?.binding?.employment_id!==employee.employment_id||row?.status!=='completed')return deny();
+      if(preview)return ok({version:'demo',rows:[{status:'completed',conflicts:[]}]});
+      if(data.version!=='demo'||!key)return deny();
+      registrationNote=row.note;
+      return ok({items:[{item_id:'DEMO-MPF-01',revision:1}]});
+    }
     if(hr&&method.startsWith('payroll_performance.'))return demoPerformance(method.split('.').pop(),body);
     if(hr&&method==='business_settings.payroll_rules_save'){
       const field='items:'+body.company;
