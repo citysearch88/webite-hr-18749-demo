@@ -499,7 +499,7 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
       next.time_changes.push({at,actor,reason,before:before.punches,after:facts.punches});
       delete next.overtime_review;
     }else if(action==='accept_exception'&&d.overtime_review){
-      const otChoice=choice.overtime_choice==='regular'?'regular':'include';
+      const otChoice=choice.overtime_choice==='comp_off'?'comp_off':choice.overtime_choice==='regular'?'regular':'include';
       const totalMins=otChoice==='regular'?d.overtime_review.regular_minutes:d.overtime_review.total_minutes;
       Object.assign(facts,{
         manager_overtime_choice:otChoice,

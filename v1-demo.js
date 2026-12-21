@@ -1,6 +1,6 @@
 import {securityDemo} from './security-demo.js?v=d99b728a17d0';
 import {installCosts} from './v1-ops.js?v=959842b191fc';
-import {attendanceDemo} from './attendance-demo.js?v=a1a8d9f7d793';
+import {attendanceDemo} from './attendance-demo.js?v=626c9fbfcbda';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=6ffc755cdcc5';
 
@@ -831,7 +831,7 @@ export function installDemo(role) {
         return hr&&{items:q.kind==='mpf_enrolment'&&!Number(q.offset)?[{
           item_id:'DEMO-MPF-01',employee_name:employee.display_name,employee_no:employee.employee_no,revision:1,
           binding:{company:employee.company,employment_id:employee.employment_id},store:employee.store,
-          status:'needs_verification',applicability:'unknown',legal_deadline:null,due_on:null,needs_recheck:true,note:''
+          status:'needs_verification',applicability:'unknown',legal_deadline:null,due_on:workDay,review_on:workDay,followup_on:workDay,needs_recheck:false,can_submit:true,note:''
         }]:[]};
       case 'mpf_bills.contribution_worklist':
         return hr&&ctx.scope_pairs.some(pair=>pair.company===q.company)&&{company:q.company,contribution_period:q.contribution_period,file_purpose:'internal_review',groups:[],pending:[],recorded:[],not_applicable_count:0};
