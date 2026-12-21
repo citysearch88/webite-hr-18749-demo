@@ -14,7 +14,7 @@ if (!native) {
 try {
   if (!role) throw new Error('Demo role unavailable');
   if (native) {
-    const {installDemo} = await import('./v1-demo.js?v=fcf537487b39');
+    const {installDemo} = await import('./v1-demo.js?v=ccb1a393261b');
     installDemo(role);
   }
   await import(asset + (native ? 'main-CHii1EXe.js' : 'main-VPy8t04C.js'));

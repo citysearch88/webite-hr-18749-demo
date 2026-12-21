@@ -700,6 +700,12 @@ export function installDemo(role) {
       }
       case 'business_settings.payroll_rules_read': return hr&&(saved['items:'+q.company]||{record_revision:0,items:[]});
       case 'payroll.workspace': {
+        if(hr && (q.monthly_overview || q.pending_tail_month)){
+          const period=q.monthly_overview || q.pending_tail_month;
+          if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(period) || !inScope({company,store}))return;
+          if(q.pending_tail_month)return {period,records:period===sampleMonth?[tailRow]:[]};
+          return read(method,{company,store,period,monthly_summary:'1'},params);
+        }
         if(manager&&inScope(q)&&(q.store_summary==='1'||q.store_summary==='all')&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(q.period)){
           return {company:q.company,store:q.store,period:q.period,store_summary:q.store_summary,count:7,pending:0,state:'estimate',
             amounts:{base:'108600.00',overtime_pay:'4320.00',allowance:'3500.00',other_earnings:'0.00',gross:'116420.00',
