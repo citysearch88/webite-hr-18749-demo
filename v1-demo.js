@@ -664,7 +664,13 @@ export function installDemo(role) {
       case 'business_settings.settings_read': return hr && (saved[q.section] || settings['section='+q.section]);
       case 'business_settings.connection': return hr && (saved.connection || {configured:true,corp_id:'SYNTHETIC-DEMO-CORP',client_id:'SYNTHETIC-DEMO-APP',record_revision:0});
       case 'attendance.leave_type_list': return hr && (q.idempotency_key ? {company:q.company,receipt:receipts.get(q.idempotency_key)||null} : saved['leave:'+q.company] || samples[method]['company='+q.company]);
-      case 'attendance.line_workspace': return lineWorkspace(q);
+      case 'attendance.line_workspace': {
+        if(!q.stores)return lineWorkspace(q);
+        const stores=JSON.parse(q.stores);
+        if(!Array.isArray(stores)||!stores.length||stores.length>32||new Set(stores).size!==stores.length)return;
+        const rows=stores.map(store=>lineWorkspace({company:q.company,day:q.day,store}));
+        return rows.every(Boolean)?rows:undefined;
+      }
       case 'onboarding.configuration': {
         if(Object.hasOwn(q,'asset_kind')){
           const employer=samples['organization_masters.company_settings'][''].records.find(row=>row.id===q.company);
