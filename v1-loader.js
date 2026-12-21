@@ -5,7 +5,7 @@ const style = document.createElement('link');
 style.rel = 'stylesheet';
 style.href = asset + (native ? 'main-B1O7-AgB.css' : 'main-B1O7-AgB.css');
 document.head.append(style);
-if (native) { const extra = style.cloneNode(); extra.href = asset + 'main-bB-oRmGX.css'; document.head.append(extra); }
+if (native) { const extra = style.cloneNode(); extra.href = asset + 'main-BDys7Qia.css'; document.head.append(extra); }
 if (!native) {
   const controls = style.cloneNode();
   controls.href = asset + 'workspace-controls-2c4b6408e1ea.css';
@@ -17,7 +17,7 @@ try {
     const {installDemo} = await import('./v1-demo.js?v=fcf537487b39');
     installDemo(role);
   }
-  await import(asset + (native ? 'main-CUJoWdOM.js' : 'main-VPy8t04C.js'));
+  await import(asset + (native ? 'main-CHii1EXe.js' : 'main-VPy8t04C.js'));
 } catch (error) {
   const status = document.querySelector('#app [role="status"]');
   if (status) {
