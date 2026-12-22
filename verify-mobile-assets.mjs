@@ -230,7 +230,7 @@ await Promise.all(browsers.map(async ({ name, launch, agent }) => {
         await page.getByText('本期沒有可匯出的供款組。',{exact:true}).waitFor();
       } else if(section==='mpf-followups') {
         await page.getByRole('button',{name:'查看詳情 示例員工',exact:true}).waitFor();
-        await page.getByRole('button',{name:'篩選',exact:true}).click();
+        await page.getByLabel('僱主公司').waitFor();
         await page.getByLabel('搜尋姓名或工號').fill('DEMO-NO-MATCH');
         await page.getByText('找不到相符待辦',{exact:true}).waitFor();
         await page.getByLabel('搜尋姓名或工號').fill('');
