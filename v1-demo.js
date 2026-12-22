@@ -6,6 +6,7 @@ import samples from './v1-data.js?v=6ffc755cdcc5';
 
 import {rosterExport} from './roster-export.js?v=c90027b4fdfe';
 import {readWorkbook} from './roster-workbook.js';
+import {installMpfDemo} from './mpf-demo.js?v=mpf-v2-20261222';
 
 async function demoPayslipDocument(paymentId,period) {
   const name='demo-payslip-'+paymentId.toLowerCase()+'.pdf';
@@ -168,6 +169,7 @@ export function installDemo(role) {
     saved.officeInitialized=true;
   }
   for(const row of [...examples,...registrations])applyEmployment(row.person,row.profile);
+  const mpfDemo=installMpfDemo({ctx,catalog,firstStaff,examples,saved,persist,hr,admin,manager,day,ok,deny});
   const rosterVisibility=saved.rosterVisibility??={};
   const visibilityFor=id=>rosterVisibility[id]??{hidden:false,visibility_revision:0};
   const directory=(includeHidden=false)=>[firstStaff,...examples,...registrations].filter(({person})=>
@@ -503,6 +505,8 @@ export function installDemo(role) {
   }
   const emptyPage = {count:0,limit:100,offset:0};
   function read(method,q,params) {
+    const mpfRead=mpfDemo.readMpf(method,q);
+    if(mpfRead!==undefined)return mpfRead;
     switch (method) {
       case 'roster_registration.query': return rosterEditor&&importBatches.get(q.batch_id)?.view;
       case 'roster_registration.template': return rosterEditor&&samples[method][''];
@@ -629,15 +633,16 @@ export function installDemo(role) {
         const notify=selected&&(!q.company||q.company===company)&&(!q.stores||JSON.parse(q.stores).includes(store))
           &&!q.q&&!q.employment_id&&(overdue?hr&&options.attendance_copy_hr:manager&&options.attendance_remind_manager);
         const pending=notify&&attendance.read('attendance.workspace',{company,store,period}).employees.some(p=>p.source.records.some(d=>['not_submitted','returned'].includes(d.review_state)));
-        return {as_of:day(),items:[],waiting:[],scheduled:[],progress:[],count:0,waiting_count:0,scheduled_count:0,progress_count:0,counts_complete:true,source_issues:[],
+        const mpfWorklist=mpfDemo.worklistItems();
+        return {as_of:day(),items:mpfWorklist,waiting:[],scheduled:[],progress:[],count:mpfWorklist.length,waiting_count:0,scheduled_count:0,progress_count:0,counts_complete:true,source_issues:[],
           attendance_notices:pending?[{kind:'attendance_deadline',label:overdue?'考勤核對逾期':'考勤核對截止提醒',at:workDay,
             target:{section:overdue?'attendance-review':'monthly-attendance',company_id:company,store_ids:[store],period}}]:[]};
       }
       case 'organization_management.overview': {
-        const scopes=ctx.scope_pairs.filter(pair=>pair.can_read);
+        const scopes=ctx.scope_pairs.filter(pair=>pair.can_read&&!pair.company.startsWith('SYNTHETIC-MPF-'));
         if(!scopes.length)return;
         const employed=directory(true).map(({person})=>person).filter(person=>
-          person.state==='active'&&scopes.some(pair=>pair.company===person.company&&pair.store===person.store));
+          !person.employment_id.startsWith('MPF-EMP-')&&person.state==='active'&&scopes.some(pair=>pair.company===person.company&&pair.store===person.store));
         const countPeople=staff=>new Set(staff.map(person=>person.person_id)).size;
         const nodes=[];
         function append(id,label,node_kind,parent,staff,branch=null){
@@ -649,7 +654,7 @@ export function installDemo(role) {
           return node;
         }
         const root=append('DEMO-ROOT','示例集團','root',null,employed);
-        for(const employer of catalog.companies){
+        for(const employer of catalog.companies.filter(c=>!c.id.startsWith('SYNTHETIC-MPF-'))){
           const branches=catalog.stores.filter(branch=>scopes.some(pair=>pair.company===employer.id&&pair.store===branch.id));
           if(!branches.length)continue;
           const staff=employed.filter(person=>person.company===employer.id);
@@ -1031,10 +1036,13 @@ export function installDemo(role) {
     }
     if(init.method!=='POST'){
       const data=await read(method,Object.fromEntries(url.searchParams),url.searchParams);
+      if(data&&typeof data==='object'&&data.__deny)return deny(data.__deny);
       return data instanceof Response?data:data?ok(data):deny();
     }
     const rosterWrite=['roster_registration.maintain','roster_registration.maintenance_pay','roster_registration.save_field','roster_registration.recognize_document','roster_registration.create_employee','roster_registration.preview','roster_registration.select','roster_registration.command'].includes(method);
     const body=JSON.parse(init.body||'{}').body||{}, key=body.idempotency_key;
+    const mpfWritten=await mpfDemo.writeMpf(method,body);
+    if(mpfWritten!==undefined)return mpfWritten;
     if(hr&&(method==='personnel_followups.preview'||method==='personnel_followups.command')){
       const preview=method==='personnel_followups.preview', data=preview?body:body.content;
       const row=data?.rows?.[0];
