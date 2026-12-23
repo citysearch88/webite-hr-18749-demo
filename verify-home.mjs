@@ -9,22 +9,29 @@ try{
    const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'})
    page.setDefaultTimeout(8000)
    await page.goto(process.env.DEMO_URL+'?role='+role+'#screen/home')
-   const home=page.locator(role==='super_admin'?'.management-home':'.v1-home')
+   const home=page.locator(role==='super_admin'?(width===390?'body':'.admin-workspace'):'.v1-home')
    if(role==='super_admin'){
-    await home.getByText('服務可用',{exact:true}).waitFor()
-    const counts=await home.locator('.admin-overview dd').allTextContents()
-    assert.deepEqual(counts.map(t=>t.trim()),['7 個','1 宗','服務可用'])
+    if(width===390){
+     await home.getByText('服務可用',{exact:true}).waitFor()
+     await home.getByRole('button',{name:/帳號開通審核.*1 宗/}).waitFor()
+    }else{
+     await home.locator('.admin-home-table').getByText('DEMO001').waitFor()
+     assert.deepEqual(await home.locator('.admin-metrics b').allTextContents(),['1','2','2','3'])
+    }
    }else if(role==='hr'){
     assert.equal(await home.getByRole('button',{name:'刷新',exact:true}).count(),0)
-    await home.locator('.hr-pay-summary>strong').getByText(/HK\$/).waitFor()
-    assert.equal(await home.locator('.hr-pay-summary dt:visible').count(),width===390?3:4)
+    await home.locator('.hr-pay-summary strong').getByText(/HK\$/).waitFor()
+    assert.equal(await home.locator(width===390?'.hr-pay-summary dt:visible':'.hr-metrics>button:visible').count(),width===390?3:4)
     if(width===1440){
      assert.ok(await home.locator('.hr-store-list>button').count()>0)
      assert.equal(await home.locator('.hr-review-progress progress').getAttribute('max'),String(await home.locator('.hr-store-list>button').count()))
     }
    }else{
-    await home.getByRole('group',{name:'人力成本週期'}).waitFor()
-    await home.locator('.daily-bars button:enabled').first().waitFor()
+    const cost=page.locator('.home-red-card')
+    await cost.locator('.hrc-amt').getByText(/HK\$/).waitFor()
+    const tasks=page.getByText('待辦事項',{exact:true})
+    assert.equal(await tasks.count(),1)
+    assert.ok((await cost.boundingBox()).y<(await tasks.boundingBox()).y)
    }
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
    if(process.env.DEMO_SCREENSHOTS){
@@ -32,13 +39,12 @@ try{
     await page.screenshot({path:join(process.env.DEMO_SCREENSHOTS,'H-'+(width===390?'M':'D')+'0'+(index+1)+'.png'),animations:'disabled'})
    }
    if(role==='store_manager'){
-    await home.getByRole('button',{name:'過往月份'}).click()
-    await home.getByRole('button',{name:'每日',exact:true}).click()
-    await home.locator('.daily-bars button:enabled').first().click()
-    await page.locator('.home-cost-people:visible li').filter({hasText:'示例員工'}).first().waitFor()
+    await page.locator('.home-red-card').click()
+    await page.waitForURL('**#screen/costs')
+    await page.locator('body').getByText(/僱主 MPF/).first().waitFor()
    }
    if(role==='super_admin'){
-    await home.getByRole('button',{name:/開通審核/}).click()
+    await home.getByRole('button',{name:/前往開通審核|帳號開通審核/}).click()
     await page.getByRole('button',{name:/AR-AAAAAAAA/}).click()
     await page.getByRole('dialog').getByRole('button',{name:'核准並開通',exact:true}).waitFor()
    }

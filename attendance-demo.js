@@ -407,7 +407,7 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
         line_options:demoLines,
       }));
       const storeCrossDestinations=allDemoStores.filter(d=>d.id!==q.store);
-      return {...q,as_of:today,cross_pending,cross_splits,cross_candidates,cross_destinations:storeCrossDestinations,signed_employees,read_version:records.map(d=>d.revision).join('-')+'|cs:'+allSplits.map(r=>r.id+':'+r.revision).join(','),employees:staff.flatMap(p=>{
+      return {...q,as_of:today,review_deadline_on:new Date(Date.parse(monthEnd(q.period)+'T00:00:00Z')+86400000).toISOString().slice(0,10),cross_pending,cross_splits,cross_candidates,cross_destinations:storeCrossDestinations,signed_employees,read_version:records.map(d=>d.revision).join('-')+'|cs:'+allSplits.map(r=>r.id+':'+r.revision).join(','),employees:staff.flatMap(p=>{
         const entries=records.filter(d=>d.scope.employment_id===p.employment_id);
         if(!entries.length)return [];
         const can_print_month=entries.some(day=>day.home_store===q.store)||p.store_id===q.store||p.assignment?.home_store_id===q.store;
