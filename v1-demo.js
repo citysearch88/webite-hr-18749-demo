@@ -1,8 +1,8 @@
 import {securityDemo} from './security-demo.js?v=d99b728a17d0';
 import {installCosts} from './v1-ops.js?v=959842b191fc';
-import {attendanceDemo} from './attendance-demo.js?v=m91250af0a';
+import {attendanceDemo} from './attendance-demo.js?v=m983bfae20';
 import {originalColumns,otherColumns} from './roster-fields.js';
-import samples from './v1-data.js?v=m91250af0a';
+import samples from './v1-data.js?v=m983bfae20';
 
 import {rosterExport} from './roster-export.js?v=c90027b4fdfe';
 import {readWorkbook} from './roster-workbook.js';
