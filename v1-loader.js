@@ -5,7 +5,7 @@ const style = document.createElement('link');
 style.rel = 'stylesheet';
 style.href = asset + (native ? 'main-B1O7-AgB.css' : 'main-B1O7-AgB.css');
 document.head.append(style);
-if (native) { const extra = style.cloneNode(); extra.href = asset + 'main-RtiXdJLq.css'; document.head.append(extra); }
+if (native) { const extra = style.cloneNode(); extra.href = asset + 'main-TervEvMh.css'; document.head.append(extra); }
 if (!native) {
   const controls = style.cloneNode();
   controls.href = asset + 'workspace-controls-2c4b6408e1ea.css';
@@ -14,10 +14,10 @@ if (!native) {
 try {
   if (!role) throw new Error('Demo role unavailable');
   if (native) {
-    const {installDemo} = await import('./v1-demo.js?v=m983bfae20');
+    const {installDemo} = await import('./v1-demo.js?v=2d422162');
     installDemo(role);
   }
-  await import(asset + (native ? 'main-CtwdOl2y.js' : 'main-VPy8t04C.js'));
+  await import(asset + (native ? 'main-BwdRKM7l.js' : 'main-VPy8t04C.js'));
 } catch (error) {
   const status = document.querySelector('#app [role="status"]');
   if (status) {

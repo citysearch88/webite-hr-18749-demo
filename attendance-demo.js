@@ -251,7 +251,7 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
       const date=period===month?today:period+'-20';
       const past=period<month;
       state.months[period]=staff.map((p,i)=>{
-        const isOt=!past&&i===5, isLeave=!past&&i===6, isCross=!past&&i===7;
+        const approvedOt=!past&&i===4, isOt=approvedOt||!past&&i===5, isLeave=!past&&i===6, isCross=!past&&i===7;
         const planOn=isCross?'14:00:00':isOt?'11:00:00':'09:00:00';
         const planOff=isCross?'20:00:00':isOt?'21:00:00':'18:00:00';
         const punches=['OnDuty','OffDuty'].map((check_type,j)=>{
@@ -264,8 +264,8 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
         const missing=!isLeave&&punches.some(item=>!item.actual_at);
         const mins=isLeave?'0':missing?null:isCross?'360':isOt?'630':!past&&i===3?'475':'480';
         const normMins=isLeave?'0':missing?null:isCross?'360':isOt?'540':!past&&i===3?'475':'480';
-        const otList=isOt?[{status:'pending',requested_start:date+'T21:00:00+08:00',requested_end:date+'T22:30:00+08:00',approved_minutes:null}]:[];
-        const facts={punches,issues:missing?['ATTENDANCE_MISSING_PUNCH']:!past&&i===3?['LATE']:isOt?['OVERTIME_PENDING']:[],
+        const otList=isOt?[{status:approvedOt?'approved':'pending',requested_start:date+'T21:00:00+08:00',requested_end:date+'T22:30:00+08:00',approved_minutes:approvedOt?'90':null,settlement_mode:'comp_off'}]:[];
+        const facts={punches,issues:missing?['ATTENDANCE_MISSING_PUNCH']:!past&&i===3?['LATE']:isOt&&!approvedOt?['OVERTIME_PENDING']:[],
           actual_minutes:mins,normal_minutes:normMins,late_minutes:!past&&i===3?'5':'0',unpaid_minutes:isCross||isLeave?'0':'60',overtime:otList,
           ...(isLeave?{selected_leave:{id:'demo-事假',name:'事假'}}:{})};
         const checked=past||i===0||i===4||isLeave, source_version='demo-source-'+i;
@@ -280,7 +280,8 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
           adopted:checked?{source_version,facts:adoptedFacts,confirmation_kind:i===0||past&&i===1?'manual':'automatic_normal',version:'demo-adopt-'+i,confirmed_at:date+'T19:00:00+08:00'}:null,
           review_state:revState,pending:i===0?'hr_review':checked?null:'confirmation_required',
           owner:i===0?'hr':checked?null:'manager',time_changes:changes,review_events:events};
-        if(isOt)rec.overtime_review={regular_minutes:'540',overtime_minutes:'90',total_minutes:'630'};
+        if(isOt)Object.assign(rec,{review_state:'not_submitted',pending:approvedOt?null:'approval_pending',owner:null});
+        if(isOt)rec.dingtalk_day={approvals:[{kind:'overtime',status:approvedOt?'approved':'pending',minutes:'90',settlement_mode:'comp_off'}]};
         return rec;
       });
       if(period===month&&Number(today.slice(8))>1){
@@ -752,9 +753,9 @@ export function attendanceDemo({company,store,scopePairs,staff,today,role,actor,
       pr.proposed.forEach(d=>Object.assign(findDay(d.day_id),d));return commit({action:pr.action,days:pr.proposed.map(({day_id,revision,adopted})=>({day_id,revision,after:adopted}))});
     }
     if(method==='leave_ledger.settlement_preview'){
-      if(!sameScope(b)||!reviewer||b.as_manager!==false)return deny();
+      if(!sameScope(b)||!(reviewer&&b.as_manager===false||manager&&b.as_manager===true))return deny();
       const data=settlement(b.period);
-      if(!b.employee_review){delete data.review_rows;delete data.review_version}
+      if(!reviewer||!b.employee_review){delete data.review_rows;delete data.review_version}
       return ok(data);
     }
     if(method==='leave_ledger.settlement_command'){

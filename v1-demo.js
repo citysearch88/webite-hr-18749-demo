@@ -1,6 +1,6 @@
 import {securityDemo} from './security-demo.js?v=d99b728a17d0';
 import {installCosts} from './v1-ops.js?v=959842b191fc';
-import {attendanceDemo} from './attendance-demo.js?v=m983bfae20';
+import {attendanceDemo} from './attendance-demo.js?v=2d422162';
 import {originalColumns,otherColumns} from './roster-fields.js';
 import samples from './v1-data.js?v=m983bfae20';
 
@@ -701,6 +701,12 @@ export function installDemo(role) {
       case 'sensitive_access.context': return accessSettings();
       case 'sensitive_access.query': return {requests:sensitiveRequests.filter(r=>accessible(r)&&(!q.request_id||r.id===q.request_id)).map(r=>({...withNames(r),store:staffById(r.selection.target_id)?.person.store??store,state:accessState(r)})),next_after:null};
       case 'roster_control.requests': return {requests:exportRequests.filter(r=>accessible(r)&&(!q.request_id||q.request_id===r.request_id)).map(r=>({...withNames(r),state:exportState(r)})),next_after:null};
+      case 'attendance.settlement_query':
+        if(!hr||!inScope(q))return;
+        return {paid_clearance:[{entry_id:'demo-paid',employment_id:'demo-staff',employee_name:'陳大文',employee_no:'DEMO001',
+          store:q.store,period:q.period,origin_dates:[q.period+'-01'],paid_at:q.period+'-28T11:20:00+08:00',payroll_id:'demo-pay',
+          minutes:'480',hours:'8',amount:'960.00',observed_at:q.period+'-28T15:00:00+08:00',remaining_minutes:'600',
+          expected_minutes:'120',deduct_minutes:480,status:'deduct_paid_only'}]};
       case 'attendance.workspace':
         if(inScope(q)&&!hr&&q.company!==company)return {...q,as_of:workDay,read_version:'empty',employees:[]};
       case 'attendance.signature_info': case 'attendance.signature_preview': case 'attendance.signature_download': case 'attendance.signature_generated':
